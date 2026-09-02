@@ -1,15 +1,42 @@
-# Elysia with Bun runtime
+# Traveo API
 
-## Getting Started
-To get started with this template, simply paste this command into your terminal:
+The backend API for Traveo, built with [ElysiaJS](https://elysiajs.com/).
+
+## Prerequisites
+
+- [Bun](https://bun.sh/)
+- PostgreSQL database
+
+## Installation
+
+1. Install project dependencies:
+   ```bash
+   bun install
+   ```
+
+2. Configure environment variables:
+   Copy the example environment file and add your database connection string.
+   ```bash
+   cp .env.example .env
+   ```
+   *Note: If you don't have a local Postgres instance, you can provision a free hosted database via [Supabase](https://supabase.com/) or [Neon](https://neon.tech/).*
+
+## Database Setup
+
+Push the schema to your database to instantiate the tables:
+
 ```bash
-bun create elysia ./elysia-example
+bunx drizzle-kit push
 ```
 
 ## Development
-To start the development server run:
+
+Start the local development server:
+
 ```bash
-bun run dev
+bun dev
 ```
 
-Open http://localhost:3000/ with your browser to see the result.
+The API will be available at `http://localhost:3000`.
+
+You can view and interact with the OpenAPI (Swagger) documentation at **[http://localhost:3000/swagger](http://localhost:3000/swagger)**.
