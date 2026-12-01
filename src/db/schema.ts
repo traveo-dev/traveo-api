@@ -43,6 +43,16 @@ export const loginActivities = pgTable('login_activities', {
     loginAt: timestamp('login_at').defaultNow().notNull(),
 })
 
+export const otpCodes = pgTable('otp_codes', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    identifier: varchar('identifier').notNull(),
+    type: varchar('type').notNull(), // 'email' | 'phone'
+    codeHash: varchar('code_hash').notNull(),
+    expiresAt: timestamp('expires_at').notNull(),
+    usedAt: timestamp('used_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 // ==========================================
 // Stays (Properties) Module
 // ==========================================
@@ -233,6 +243,7 @@ export const table = {
     users,
     userSettings,
     loginActivities,
+    otpCodes,
     locations,
     properties,
     amenities,

@@ -2,12 +2,20 @@ import { Elysia, t, type UnwrapSchema } from 'elysia'
 
 export const authModels = {
     otpRequestBody: t.Object({
-        identifier: t.String({ description: 'Email address or phone number' }),
+        identifier: t.String({ description: 'Email address (phone SMS is currently on hold)' }),
         type: t.Union([t.Literal('email'), t.Literal('phone')], { description: 'Type of identifier' })
     }),
     otpVerifyBody: t.Object({
-        identifier: t.String({ description: 'Email address or phone number' }),
+        identifier: t.String({ description: 'Email address' }),
         code: t.String({ description: '6-digit OTP code', minLength: 6, maxLength: 6 })
+    }),
+    googleCallbackQuery: t.Object({
+        code: t.String({ description: 'Authorization code from Google OAuth' })
+    }),
+    authUser: t.Object({
+        id: t.String(),
+        identifier: t.String(),
+        type: t.String()
     }),
     authResponse: t.Object({
         token: t.String({ description: 'Session JWT token' }),
@@ -16,6 +24,13 @@ export const authModels = {
             identifier: t.String(),
             type: t.String()
         })
+    }),
+    meResponse: t.Object({
+        id: t.String(),
+        identifier: t.String(),
+        identifierType: t.String(),
+        fullName: t.Nullable(t.String()),
+        createdAt: t.Date()
     }),
     messageResponse: t.Object({
         message: t.String()
@@ -32,7 +47,9 @@ export const AuthModel = new Elysia({ name: 'Model.Auth' })
     .model({
         'auth.otpRequestBody': authModels.otpRequestBody,
         'auth.otpVerifyBody': authModels.otpVerifyBody,
+        'auth.googleCallbackQuery': authModels.googleCallbackQuery,
         'auth.authResponse': authModels.authResponse,
+        'auth.meResponse': authModels.meResponse,
         'auth.messageResponse': authModels.messageResponse,
         'auth.errorResponse': authModels.errorResponse
     })
