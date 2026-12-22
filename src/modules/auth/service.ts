@@ -3,6 +3,7 @@ import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '../../db'
 import { loginActivities, otpCodes, userSettings, users } from '../../db/schema'
 import type { OtpRequestBody, OtpVerifyBody } from './model'
+import { firebaseAuth } from './firebase'
 
 interface LoginMeta {
     ipAddress?: string
@@ -94,6 +95,24 @@ async function findOrCreateUser(
 }
 
 export abstract class AuthService {
+    static async verifyFirebaseToken(idToken: string, meta?: LoginMeta) {
+        if (!firebaseAuth) {
+            throw new Error('Firebase Admin is not configured')
+        }
+
+        const decoded = await firebaseAuth.verifyIdToken(idToken)
+        if (!decoded.email) {
+            return null
+        }
+
+        return findOrCreateUser(
+            decoded.email.trim().toLowerCase(),
+            'email',
+            decoded.name ?? null,
+            meta
+        )
+    }
+
     static async requestOtp(body: OtpRequestBody) {
         if (body.type === 'phone') {
             return {

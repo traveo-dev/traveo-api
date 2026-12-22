@@ -9,6 +9,46 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
     .use(AuthModel)
     .use(authPlugin)
 
+    .post('/firebase', async ({ body, jwt, cookie: { session }, headers, set }) => {
+        try {
+            const user = await AuthService.verifyFirebaseToken(body.idToken, {
+                deviceInfo: headers['user-agent'],
+                ipAddress: headers['x-forwarded-for'] || undefined
+            })
+
+            if (!user) {
+                set.status = 401
+                return { error: 'Invalid Firebase token or missing email' }
+            }
+
+            const token = await jwt.sign({
+                sub: user.id,
+                identifier: user.identifier,
+                type: user.type
+            })
+
+            session.set({
+                value: token,
+                httpOnly: true,
+                path: '/',
+                sameSite: 'lax',
+                maxAge: SESSION_MAX_AGE
+            })
+
+            return { token, user }
+        } catch {
+            set.status = 401
+            return { error: 'Invalid or expired Firebase token' }
+        }
+    }, {
+        body: 'auth.firebaseAuthBody',
+        response: {
+            200: 'auth.authResponse',
+            401: 'auth.errorResponse'
+        },
+        detail: { summary: 'Sign in with Firebase (Google or Email/Password)' }
+    })
+
     .get('/google', ({ redirect, set }) => {
         const url = AuthService.getGoogleAuthUrl()
         if (!url) {
