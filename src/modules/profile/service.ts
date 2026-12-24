@@ -1,8 +1,8 @@
 import { randomUUID } from 'crypto'
 import { eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { users } from '../../db/schema'
-import type { UpdateProfileBody } from './model'
+import { userSettings, users } from '../../db/schema'
+import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
 function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
     if (value === undefined) return undefined
@@ -189,6 +189,56 @@ export abstract class ProfileService {
             })
             .where(eq(users.id, userId))
             .returning(profileColumns)
+
+        return updated ?? null
+    }
+
+    static async getSettings(userId: string) {
+        await db
+            .insert(userSettings)
+            .values({ userId })
+            .onConflictDoNothing()
+
+        const [settings] = await db
+            .select({
+                faceIdEnabled: userSettings.faceIdEnabled,
+                twoFactorEnabled: userSettings.twoFactorEnabled,
+                pushNotifications: userSettings.pushNotifications,
+                emailOffers: userSettings.emailOffers
+            })
+            .from(userSettings)
+            .where(eq(userSettings.userId, userId))
+            .limit(1)
+
+        return settings ?? null
+    }
+
+    static async updateSettings(userId: string, body: UpdateSettingsBody) {
+        await db
+            .insert(userSettings)
+            .values({ userId })
+            .onConflictDoNothing()
+
+        const updates: Partial<typeof userSettings.$inferInsert> = {}
+        if (body.faceIdEnabled !== undefined) updates.faceIdEnabled = body.faceIdEnabled
+        if (body.twoFactorEnabled !== undefined) updates.twoFactorEnabled = body.twoFactorEnabled
+        if (body.pushNotifications !== undefined) updates.pushNotifications = body.pushNotifications
+        if (body.emailOffers !== undefined) updates.emailOffers = body.emailOffers
+
+        if (Object.keys(updates).length === 0) {
+            return ProfileService.getSettings(userId)
+        }
+
+        const [updated] = await db
+            .update(userSettings)
+            .set(updates)
+            .where(eq(userSettings.userId, userId))
+            .returning({
+                faceIdEnabled: userSettings.faceIdEnabled,
+                twoFactorEnabled: userSettings.twoFactorEnabled,
+                pushNotifications: userSettings.pushNotifications,
+                emailOffers: userSettings.emailOffers
+            })
 
         return updated ?? null
     }

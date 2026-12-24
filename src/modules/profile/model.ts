@@ -30,15 +30,30 @@ export const profileModels = {
     }),
     errorResponse: t.Object({
         error: t.String()
+    }),
+    settingsResponse: t.Object({
+        faceIdEnabled: t.Boolean(),
+        twoFactorEnabled: t.Boolean(),
+        pushNotifications: t.Boolean(),
+        emailOffers: t.Boolean()
+    }),
+    updateSettingsBody: t.Object({
+        faceIdEnabled: t.Optional(t.Boolean()),
+        twoFactorEnabled: t.Optional(t.Boolean()),
+        pushNotifications: t.Optional(t.Boolean()),
+        emailOffers: t.Optional(t.Boolean())
     })
 }
 
 export type UpdateProfileBody = UnwrapSchema<typeof profileModels.updateProfileBody>
+export type UpdateSettingsBody = UnwrapSchema<typeof profileModels.updateSettingsBody>
 
 export const ProfileModel = new Elysia({ name: 'Model.Profile' })
     .model({
         'profile.response': profileModels.profileResponse,
         'profile.updateBody': profileModels.updateProfileBody,
         'profile.avatarUploadBody': profileModels.avatarUploadBody,
+        'profile.settingsResponse': profileModels.settingsResponse,
+        'profile.updateSettingsBody': profileModels.updateSettingsBody,
         'profile.errorResponse': profileModels.errorResponse
     })

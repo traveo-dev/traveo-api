@@ -93,8 +93,39 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         detail: { summary: 'Remove profile avatar from storage and profile' }
     })
 
-    .get('/settings', () => 'User settings', {
+    .get('/settings', async ({ user, set }) => {
+        const settings = await ProfileService.getSettings(user.id)
+        if (!settings) {
+            set.status = 404
+            return { error: 'User settings not found' }
+        }
+        return settings
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.settingsResponse',
+            401: 'profile.errorResponse',
+            404: 'profile.errorResponse'
+        },
         detail: { summary: 'Get security & notification settings' }
+    })
+
+    .patch('/settings', async ({ user, body, set }) => {
+        const settings = await ProfileService.updateSettings(user.id, body)
+        if (!settings) {
+            set.status = 404
+            return { error: 'User settings not found' }
+        }
+        return settings
+    }, {
+        auth: true,
+        body: 'profile.updateSettingsBody',
+        response: {
+            200: 'profile.settingsResponse',
+            401: 'profile.errorResponse',
+            404: 'profile.errorResponse'
+        },
+        detail: { summary: 'Update security & notification settings' }
     })
     .get('/subscription', () => 'Subscription info', {
         detail: { summary: 'Get current subscription details' }
