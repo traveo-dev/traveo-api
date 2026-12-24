@@ -6,6 +6,7 @@ export const profileModels = {
         identifier: t.String(),
         identifierType: t.String(),
         fullName: t.Nullable(t.String()),
+        avatarUrl: t.Nullable(t.String()),
         dateOfBirth: t.Nullable(t.String()),
         gender: t.Nullable(t.String()),
         countryOfResidence: t.Nullable(t.String()),
@@ -20,6 +21,13 @@ export const profileModels = {
         countryOfResidence: t.Optional(t.Nullable(t.String({ maxLength: 80 }))),
         homeAirport: t.Optional(t.Nullable(t.String({ maxLength: 100 })))
     }),
+    avatarUploadBody: t.Object({
+        file: t.File({
+            type: 'image',
+            maxSize: '5m',
+            description: 'Profile image file (max 5MB)'
+        })
+    }),
     errorResponse: t.Object({
         error: t.String()
     })
@@ -31,5 +39,6 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
     .model({
         'profile.response': profileModels.profileResponse,
         'profile.updateBody': profileModels.updateProfileBody,
+        'profile.avatarUploadBody': profileModels.avatarUploadBody,
         'profile.errorResponse': profileModels.errorResponse
     })

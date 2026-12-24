@@ -50,6 +50,49 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         detail: { summary: 'Update profile information' }
     })
 
+    .post('/avatar', async ({ user, body, set }) => {
+        try {
+            const updated = await ProfileService.uploadAvatar(user.id, body.file)
+            if (!updated) {
+                set.status = 404
+                return { error: 'User profile not found' }
+            }
+            return updated
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Failed to upload avatar'
+            }
+        }
+    }, {
+        auth: true,
+        body: 'profile.avatarUploadBody',
+        response: {
+            200: 'profile.response',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse',
+            404: 'profile.errorResponse'
+        },
+        detail: { summary: 'Upload or replace profile avatar (auto-deletes previous image)' }
+    })
+
+    .delete('/avatar', async ({ user, set }) => {
+        const updated = await ProfileService.removeAvatar(user.id)
+        if (!updated) {
+            set.status = 404
+            return { error: 'User profile not found' }
+        }
+        return updated
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.response',
+            401: 'profile.errorResponse',
+            404: 'profile.errorResponse'
+        },
+        detail: { summary: 'Remove profile avatar from storage and profile' }
+    })
+
     .get('/settings', () => 'User settings', {
         detail: { summary: 'Get security & notification settings' }
     })

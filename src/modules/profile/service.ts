@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto'
 import { eq } from 'drizzle-orm'
 import { db } from '../../db'
 import { users } from '../../db/schema'
@@ -10,11 +11,55 @@ function normalizeOptionalText(value: string | null | undefined): string | null 
     return trimmed.length > 0 ? trimmed : null
 }
 
+function getFileExtension(file: File): string {
+    const mimeExt = file.type.split('/')[1]?.toLowerCase()
+    if (mimeExt === 'jpeg') return 'jpg'
+    if (mimeExt && /^[a-z0-9]+$/.test(mimeExt)) return mimeExt
+    const nameExt = file.name.split('.').pop()?.toLowerCase()
+    if (nameExt && /^[a-z0-9]+$/.test(nameExt)) return nameExt
+    return 'jpg'
+}
+
+function getSupabaseStorageConfig() {
+    const url = process.env.SUPABASE_URL?.replace(/\/+$/, '')
+    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET || 'avatars'
+
+    if (!url || !serviceRoleKey) {
+        return null
+    }
+    return { url, serviceRoleKey, bucket }
+}
+
+async function deleteStorageObject(objectPath: string | null | undefined): Promise<void> {
+    const cfg = getSupabaseStorageConfig()
+    if (!objectPath || !cfg) return
+
+    try {
+        const res = await fetch(`${cfg.url}/storage/v1/object/${cfg.bucket}`, {
+            method: 'DELETE',
+            headers: {
+                Authorization: `Bearer ${cfg.serviceRoleKey}`,
+                apikey: cfg.serviceRoleKey,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ prefixes: [objectPath] })
+        })
+        if (!res.ok) {
+            const text = await res.text()
+            console.warn(`[ProfileService] Failed to delete Supabase Storage object "${objectPath}": ${text}`)
+        }
+    } catch (error) {
+        console.warn(`[ProfileService] Failed to delete Supabase Storage object "${objectPath}":`, error)
+    }
+}
+
 const profileColumns = {
     id: users.id,
     identifier: users.identifier,
     identifierType: users.identifierType,
     fullName: users.fullName,
+    avatarUrl: users.avatarUrl,
     dateOfBirth: users.dateOfBirth,
     gender: users.gender,
     countryOfResidence: users.countryOfResidence,
@@ -60,6 +105,88 @@ export abstract class ProfileService {
         const [updated] = await db
             .update(users)
             .set(updates)
+            .where(eq(users.id, userId))
+            .returning(profileColumns)
+
+        return updated ?? null
+    }
+
+    static async uploadAvatar(userId: string, file: File) {
+        const cfg = getSupabaseStorageConfig()
+        if (!cfg) {
+            throw new Error('Supabase Storage is not configured (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY)')
+        }
+
+        const [existing] = await db
+            .select({ id: users.id, avatarPath: users.avatarPath })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1)
+
+        if (!existing) {
+            return null
+        }
+
+        const ext = getFileExtension(file)
+        const objectPath = `${userId}/${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`
+        const buffer = Buffer.from(await file.arrayBuffer())
+
+        const uploadRes = await fetch(`${cfg.url}/storage/v1/object/${cfg.bucket}/${objectPath}`, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${cfg.serviceRoleKey}`,
+                apikey: cfg.serviceRoleKey,
+                'Content-Type': file.type || 'image/jpeg',
+                'x-upsert': 'true'
+            },
+            body: buffer
+        })
+
+        if (!uploadRes.ok) {
+            const text = await uploadRes.text()
+            throw new Error(`Failed to upload avatar to Supabase: ${text}`)
+        }
+
+        const avatarUrl = `${cfg.url}/storage/v1/object/public/${cfg.bucket}/${objectPath}`
+
+        const [updated] = await db
+            .update(users)
+            .set({
+                avatarUrl,
+                avatarPath: objectPath,
+                updatedAt: new Date()
+            })
+            .where(eq(users.id, userId))
+            .returning(profileColumns)
+
+        // Delete previous avatar only after the new one is saved so we never leave the user without an image on failure.
+        if (existing.avatarPath && existing.avatarPath !== objectPath) {
+            await deleteStorageObject(existing.avatarPath)
+        }
+
+        return updated ?? null
+    }
+
+    static async removeAvatar(userId: string) {
+        const [existing] = await db
+            .select({ id: users.id, avatarPath: users.avatarPath })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1)
+
+        if (!existing) {
+            return null
+        }
+
+        await deleteStorageObject(existing.avatarPath)
+
+        const [updated] = await db
+            .update(users)
+            .set({
+                avatarUrl: null,
+                avatarPath: null,
+                updatedAt: new Date()
+            })
             .where(eq(users.id, userId))
             .returning(profileColumns)
 

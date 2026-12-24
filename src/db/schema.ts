@@ -19,6 +19,8 @@ export const users = pgTable('users', {
     identifier: varchar('identifier').notNull().unique(), // email or phone
     identifierType: varchar('identifier_type').notNull(), // 'email' | 'phone'
     fullName: varchar('full_name'),
+    avatarUrl: varchar('avatar_url'),
+    avatarPath: varchar('avatar_path'),
     dateOfBirth: date('date_of_birth'),
     gender: varchar('gender'),
     countryOfResidence: varchar('country_of_residence'),
