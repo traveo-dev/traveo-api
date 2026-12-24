@@ -1,15 +1,38 @@
 import { Elysia } from 'elysia'
 import { AuthService } from './service'
 import { AuthModel } from './model'
-import { authPlugin } from './plugin'
+import { authPlugin, type AuthUser } from './plugin'
 
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7 // 7 days
+
+async function issueSession(
+    user: AuthUser,
+    jwt: { sign: (payload: Record<string, string>) => Promise<string> },
+    sessionCookie: { set: (options: Record<string, unknown>) => void }
+) {
+    const token = await jwt.sign({
+        sub: user.id,
+        identifier: user.identifier,
+        type: user.type
+    })
+
+    // Also set cookie so Swagger UI can test authenticated routes seamlessly.
+    sessionCookie.set({
+        value: token,
+        httpOnly: true,
+        path: '/',
+        sameSite: 'lax',
+        maxAge: SESSION_MAX_AGE
+    })
+
+    return { token, user }
+}
 
 export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
     .use(AuthModel)
     .use(authPlugin)
 
-    .post('/firebase', async ({ body, jwt, cookie: { session }, headers, set }) => {
+    .post('/google', async ({ body, jwt, cookie: { session }, headers, set }) => {
         try {
             const user = await AuthService.verifyFirebaseToken(body.idToken, {
                 deviceInfo: headers['user-agent'],
@@ -21,21 +44,7 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
                 return { error: 'Invalid Firebase token or missing email' }
             }
 
-            const token = await jwt.sign({
-                sub: user.id,
-                identifier: user.identifier,
-                type: user.type
-            })
-
-            session.set({
-                value: token,
-                httpOnly: true,
-                path: '/',
-                sameSite: 'lax',
-                maxAge: SESSION_MAX_AGE
-            })
-
-            return { token, user }
+            return issueSession(user, jwt, session)
         } catch {
             set.status = 401
             return { error: 'Invalid or expired Firebase token' }
@@ -46,86 +55,16 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
             200: 'auth.authResponse',
             401: 'auth.errorResponse'
         },
-        detail: { summary: 'Sign in with Firebase (Google or Email/Password)' }
-    })
-
-    .get('/google', ({ redirect, set }) => {
-        const url = AuthService.getGoogleAuthUrl()
-        if (!url) {
-            set.status = 501
-            return { error: 'Google OAuth is not configured (missing GOOGLE_CLIENT_ID)' }
-        }
-        return redirect(url)
-    }, {
-        response: {
-            501: 'auth.errorResponse'
-        },
         detail: { summary: 'Sign in with Google' }
     })
 
-    .get('/google/callback', async ({ query, jwt, cookie: { session }, headers, request, set }) => {
-        try {
-            const user = await AuthService.handleGoogleCallback(query.code, {
-                deviceInfo: headers['user-agent'],
-                ipAddress: headers['x-forwarded-for'] || request.headers.get('x-real-ip') || undefined
-            })
-
-            if (!user) {
-                set.status = 400
-                return { error: 'Failed to authenticate with Google' }
-            }
-
-            const token = await jwt.sign({
-                sub: user.id,
-                identifier: user.identifier,
-                type: user.type
-            })
-
-            session.set({
-                value: token,
-                httpOnly: true,
-                path: '/',
-                sameSite: 'lax',
-                maxAge: SESSION_MAX_AGE
-            })
-
-            return { token, user }
-        } catch {
-            set.status = 501
-            return { error: 'Google OAuth is not configured' }
-        }
-    }, {
-        query: 'auth.googleCallbackQuery',
-        response: {
-            200: 'auth.authResponse',
-            400: 'auth.errorResponse',
-            501: 'auth.errorResponse'
-        },
-        detail: { summary: 'Google OAuth callback' }
-    })
-
-    .get('/apple', ({ set }) => {
-        set.status = 501
-        return { error: 'Apple Sign-In is currently on hold' }
-    }, {
-        response: {
-            501: 'auth.errorResponse'
-        },
-        detail: { summary: 'Sign in with Apple (on hold)' }
-    })
-
-    .post('/otp/request', async ({ body, set }) => {
-        const result = await AuthService.requestOtp(body)
-        if (!result.supported) {
-            set.status = 501
-            return { error: result.error }
-        }
+    .post('/otp/request', async ({ body }) => {
+        await AuthService.requestOtp(body)
         return { message: 'OTP sent successfully' }
     }, {
         body: 'auth.otpRequestBody',
         response: {
-            200: 'auth.messageResponse',
-            501: 'auth.errorResponse'
+            200: 'auth.messageResponse'
         },
         detail: { summary: 'Request an OTP to email' }
     })
@@ -141,21 +80,7 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
             return { error: 'Invalid or expired OTP code' }
         }
 
-        const token = await jwt.sign({
-            sub: user.id,
-            identifier: user.identifier,
-            type: user.type
-        })
-
-        session.set({
-            value: token,
-            httpOnly: true,
-            path: '/',
-            sameSite: 'lax',
-            maxAge: SESSION_MAX_AGE
-        })
-
-        return { token, user }
+        return issueSession(user, jwt, session)
     }, {
         body: 'auth.otpVerifyBody',
         response: {

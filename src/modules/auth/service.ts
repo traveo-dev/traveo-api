@@ -117,13 +117,6 @@ export abstract class AuthService {
     }
 
     static async requestOtp(body: OtpRequestBody) {
-        if (body.type === 'phone') {
-            return {
-                supported: false as const,
-                error: 'Phone/SMS OTP is currently on hold. Please sign in with email.'
-            }
-        }
-
         const identifier = body.identifier.trim().toLowerCase()
         const code = randomInt(100000, 1000000).toString()
         const codeHash = hashOtp(code)
@@ -137,8 +130,6 @@ export abstract class AuthService {
         })
 
         await sendEmailOtp(identifier, code)
-
-        return { supported: true as const }
     }
 
     static async verifyOtp(body: OtpVerifyBody, meta?: LoginMeta) {
@@ -170,85 +161,6 @@ export abstract class AuthService {
             .where(eq(otpCodes.id, otpRecord.id))
 
         return findOrCreateUser(identifier, 'email', null, meta)
-    }
-
-    static getGoogleAuthUrl(): string | null {
-        const clientId = process.env.GOOGLE_CLIENT_ID
-        if (!clientId) return null
-
-        const redirectUri =
-            process.env.GOOGLE_REDIRECT_URI ||
-            'http://localhost:3000/auth/google/callback'
-
-        const params = new URLSearchParams({
-            client_id: clientId,
-            redirect_uri: redirectUri,
-            response_type: 'code',
-            scope: 'openid email profile',
-            access_type: 'offline',
-            prompt: 'consent'
-        })
-
-        return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
-    }
-
-    static async handleGoogleCallback(code: string, meta?: LoginMeta) {
-        const clientId = process.env.GOOGLE_CLIENT_ID
-        const clientSecret = process.env.GOOGLE_CLIENT_SECRET
-        const redirectUri =
-            process.env.GOOGLE_REDIRECT_URI ||
-            'http://localhost:3000/auth/google/callback'
-
-        if (!clientId || !clientSecret) {
-            throw new Error('Google OAuth is not configured')
-        }
-
-        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-                code,
-                client_id: clientId,
-                client_secret: clientSecret,
-                redirect_uri: redirectUri,
-                grant_type: 'authorization_code'
-            })
-        })
-
-        if (!tokenRes.ok) {
-            return null
-        }
-
-        const tokenData = (await tokenRes.json()) as { access_token?: string }
-        if (!tokenData.access_token) {
-            return null
-        }
-
-        const userRes = await fetch(
-            'https://www.googleapis.com/oauth2/v2/userinfo',
-            {
-                headers: { Authorization: `Bearer ${tokenData.access_token}` }
-            }
-        )
-
-        if (!userRes.ok) {
-            return null
-        }
-
-        const profile = (await userRes.json()) as {
-            email?: string
-            name?: string
-        }
-        if (!profile.email) {
-            return null
-        }
-
-        return findOrCreateUser(
-            profile.email.trim().toLowerCase(),
-            'email',
-            profile.name ?? null,
-            meta
-        )
     }
 
     static async getUserById(userId: string) {
