@@ -18,9 +18,11 @@
     "drizzle-typebox": "^0.3.3",
     "elysia": "latest",
     "firebase-admin": "^14.7.0",
+    "nodemailer": "^11.1.0",
     "postgres": "^3.4.9"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "bun-types": "latest",
     "drizzle-kit": "^0.31.10"
   },

@@ -1,4 +1,5 @@
 import { randomInt } from 'crypto'
+import nodemailer from 'nodemailer'
 import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '../../db'
 import { loginActivities, otpCodes, userSettings, users } from '../../db/schema'
@@ -17,32 +18,34 @@ function hashOtp(code: string): string {
 }
 
 async function sendEmailOtp(email: string, code: string): Promise<void> {
-    const resendApiKey = process.env.RESEND_API_KEY
-    const fromEmail = process.env.EMAIL_FROM || 'Traveo <onboarding@resend.dev>'
+    const smtpUser = process.env.SMTP_USER
+    const smtpPass = process.env.SMTP_PASS
 
-    if (!resendApiKey) {
+    if (!smtpUser || !smtpPass) {
         console.log(`[DEV OTP] Email: ${email} -> Code: ${code}`)
         return
     }
 
-    const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            from: fromEmail,
-            to: [email],
-            subject: 'Your Traveo verification code',
-            text: `Your Traveo verification code is: ${code}. It expires in 10 minutes.`
-        })
+    const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com'
+    const smtpPort = Number(process.env.SMTP_PORT || 465)
+    const fromEmail = process.env.EMAIL_FROM || `Traveo <${smtpUser}>`
+
+    const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+            user: smtpUser,
+            pass: smtpPass
+        }
     })
 
-    if (!res.ok) {
-        const text = await res.text()
-        throw new Error(`Failed to send OTP email: ${text}`)
-    }
+    await transporter.sendMail({
+        from: fromEmail,
+        to: email,
+        subject: 'Your Traveo verification code',
+        text: `Your Traveo verification code is: ${code}. It expires in 10 minutes.`
+    })
 }
 
 async function findOrCreateUser(
