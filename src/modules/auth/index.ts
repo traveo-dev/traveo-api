@@ -34,17 +34,22 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
 
     .post('/google', async ({ body, jwt, cookie: { session }, headers, set }) => {
         try {
-            const user = await AuthService.verifyFirebaseToken(body.idToken, {
+            const result = await AuthService.verifyFirebaseToken(body.idToken, {
                 deviceInfo: headers['user-agent'],
                 ipAddress: headers['x-forwarded-for'] || undefined
             })
 
-            if (!user) {
+            if (!result) {
                 set.status = 401
                 return { error: 'Invalid Firebase token or missing email' }
             }
 
-            return issueSession(user, jwt, session)
+            if (!result.ok) {
+                set.status = result.status
+                return { error: result.error }
+            }
+
+            return issueSession(result.user, jwt, session)
         } catch {
             set.status = 401
             return { error: 'Invalid or expired Firebase token' }
@@ -53,7 +58,8 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
         body: 'auth.firebaseAuthBody',
         response: {
             200: 'auth.authResponse',
-            401: 'auth.errorResponse'
+            401: 'auth.errorResponse',
+            403: 'auth.errorResponse'
         },
         detail: { summary: 'Sign in with Google' }
     })
@@ -70,22 +76,28 @@ export const auth = new Elysia({ prefix: '/auth', detail: { tags: ['Auth'] } })
     })
 
     .post('/otp/verify', async ({ body, jwt, cookie: { session }, headers, set }) => {
-        const user = await AuthService.verifyOtp(body, {
+        const result = await AuthService.verifyOtp(body, {
             deviceInfo: headers['user-agent'],
             ipAddress: headers['x-forwarded-for'] || undefined
         })
 
-        if (!user) {
+        if (!result) {
             set.status = 400
             return { error: 'Invalid or expired OTP code' }
         }
 
-        return issueSession(user, jwt, session)
+        if (!result.ok) {
+            set.status = result.status
+            return { error: result.error }
+        }
+
+        return issueSession(result.user, jwt, session)
     }, {
         body: 'auth.otpVerifyBody',
         response: {
             200: 'auth.authResponse',
-            400: 'auth.errorResponse'
+            400: 'auth.errorResponse',
+            403: 'auth.errorResponse'
         },
         detail: { summary: 'Verify OTP code and sign in' }
     })

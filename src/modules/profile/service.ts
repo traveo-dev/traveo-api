@@ -1,7 +1,8 @@
 import { randomUUID } from 'crypto'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { userSettings, users } from '../../db/schema'
+import { authProviders, userSettings, users } from '../../db/schema'
+import { firebaseAuth } from '../auth/firebase'
 import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
 function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
@@ -241,5 +242,122 @@ export abstract class ProfileService {
             })
 
         return updated ?? null
+    }
+
+    static async getProviders(userId: string) {
+        return db
+            .select({
+                provider: authProviders.provider,
+                identifier: authProviders.identifier,
+                createdAt: authProviders.createdAt
+            })
+            .from(authProviders)
+            .where(eq(authProviders.userId, userId))
+    }
+
+    static async linkGoogleProvider(userId: string, idToken: string) {
+        if (!firebaseAuth) {
+            throw new Error('Firebase Admin is not configured')
+        }
+
+        const decoded = await firebaseAuth.verifyIdToken(idToken)
+        if (!decoded.email) {
+            throw new Error('Google account has no email address')
+        }
+
+        const [existingElsewhere] = await db
+            .select({ userId: authProviders.userId })
+            .from(authProviders)
+            .where(
+                and(
+                    eq(authProviders.provider, 'google'),
+                    eq(authProviders.providerSubject, decoded.uid)
+                )
+            )
+            .limit(1)
+
+        if (existingElsewhere && existingElsewhere.userId !== userId) {
+            throw new Error('This Google account is already linked to another Traveo account')
+        }
+
+        const [alreadyLinked] = await db
+            .select({ id: authProviders.id })
+            .from(authProviders)
+            .where(
+                and(
+                    eq(authProviders.userId, userId),
+                    eq(authProviders.provider, 'google')
+                )
+            )
+            .limit(1)
+
+        if (!alreadyLinked) {
+            await db.insert(authProviders).values({
+                userId,
+                provider: 'google',
+                providerSubject: decoded.uid,
+                identifier: decoded.email.trim().toLowerCase()
+            })
+        }
+
+        return ProfileService.getProviders(userId)
+    }
+
+    static async linkEmailProvider(userId: string) {
+        const [user] = await db
+            .select({ id: users.id, identifier: users.identifier })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1)
+
+        if (!user) {
+            throw new Error('User not found')
+        }
+
+        const [alreadyLinked] = await db
+            .select({ id: authProviders.id })
+            .from(authProviders)
+            .where(
+                and(
+                    eq(authProviders.userId, userId),
+                    eq(authProviders.provider, 'email')
+                )
+            )
+            .limit(1)
+
+        if (!alreadyLinked) {
+            await db.insert(authProviders).values({
+                userId,
+                provider: 'email',
+                providerSubject: user.identifier,
+                identifier: user.identifier
+            })
+        }
+
+        return ProfileService.getProviders(userId)
+    }
+
+    static async unlinkProvider(userId: string, provider: 'google' | 'email') {
+        const current = await ProfileService.getProviders(userId)
+        const target = current.find((item) => item.provider === provider)
+        if (!target) {
+            return current
+        }
+
+        // Guard: never allow removing the user's last remaining sign-in method.
+        if (current.length <= 1) {
+            throw new Error('Cannot unlink your only sign-in method. Link another method first.')
+        }
+
+        await db
+            .delete(authProviders)
+            .where(
+                and(
+                    eq(authProviders.userId, userId),
+                    eq(authProviders.provider, provider)
+                )
+            )
+
+        return ProfileService.getProviders(userId)
     }
 }

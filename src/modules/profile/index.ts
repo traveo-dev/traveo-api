@@ -127,6 +127,80 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Update security & notification settings' }
     })
+
+    .get('/providers', async ({ user }) => {
+        const providers = await ProfileService.getProviders(user.id)
+        return { providers }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.providersResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'List linked sign-in methods for current user' }
+    })
+
+    .post('/providers/google', async ({ user, body, set }) => {
+        try {
+            const providers = await ProfileService.linkGoogleProvider(user.id, body.idToken)
+            return { providers }
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Failed to link Google account'
+            }
+        }
+    }, {
+        auth: true,
+        body: 'profile.linkGoogleBody',
+        response: {
+            200: 'profile.providersResponse',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Link Google Sign-In to current account' }
+    })
+
+    .post('/providers/email', async ({ user, set }) => {
+        try {
+            const providers = await ProfileService.linkEmailProvider(user.id)
+            return { providers }
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Failed to link Email OTP'
+            }
+        }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.providersResponse',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Link Email OTP to current account' }
+    })
+
+    .delete('/providers/:provider', async ({ user, params, set }) => {
+        try {
+            const providers = await ProfileService.unlinkProvider(user.id, params.provider)
+            return { providers }
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Failed to unlink sign-in method'
+            }
+        }
+    }, {
+        auth: true,
+        params: 'profile.providerParam',
+        response: {
+            200: 'profile.providersResponse',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Unlink a sign-in method (blocked if last remaining)' }
+    })
     .get('/subscription', () => 'Subscription info', {
         detail: { summary: 'Get current subscription details' }
     })

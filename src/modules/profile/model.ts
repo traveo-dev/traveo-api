@@ -42,6 +42,21 @@ export const profileModels = {
         twoFactorEnabled: t.Optional(t.Boolean()),
         pushNotifications: t.Optional(t.Boolean()),
         emailOffers: t.Optional(t.Boolean())
+    }),
+    providersResponse: t.Object({
+        providers: t.Array(
+            t.Object({
+                provider: t.String(),
+                identifier: t.String(),
+                createdAt: t.Date()
+            })
+        )
+    }),
+    linkGoogleBody: t.Object({
+        idToken: t.String({ description: 'Firebase ID token from Google Sign-In' })
+    }),
+    providerParam: t.Object({
+        provider: t.Union([t.Literal('google'), t.Literal('email')])
     })
 }
 
@@ -55,5 +70,8 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.avatarUploadBody': profileModels.avatarUploadBody,
         'profile.settingsResponse': profileModels.settingsResponse,
         'profile.updateSettingsBody': profileModels.updateSettingsBody,
+        'profile.providersResponse': profileModels.providersResponse,
+        'profile.linkGoogleBody': profileModels.linkGoogleBody,
+        'profile.providerParam': profileModels.providerParam,
         'profile.errorResponse': profileModels.errorResponse
     })

@@ -2,7 +2,7 @@ import { randomInt } from 'crypto'
 import nodemailer from 'nodemailer'
 import { and, desc, eq, gt, isNull } from 'drizzle-orm'
 import { db } from '../../db'
-import { loginActivities, otpCodes, userSettings, users } from '../../db/schema'
+import { authProviders, loginActivities, otpCodes, userSettings, users } from '../../db/schema'
 import type { OtpRequestBody, OtpVerifyBody } from './model'
 import { firebaseAuth } from './firebase'
 
@@ -99,42 +99,10 @@ async function sendEmailOtp(email: string, code: string): Promise<void> {
     })
 }
 
-async function findOrCreateUser(
-    identifier: string,
-    identifierType: 'email' | 'phone',
-    fullName?: string | null,
+async function recordLoginAndFormat(
+    user: { id: string; identifier: string; identifierType: string },
     meta?: LoginMeta
 ) {
-    let [user] = await db
-        .select()
-        .from(users)
-        .where(eq(users.identifier, identifier))
-        .limit(1)
-
-    if (!user) {
-        const [created] = await db
-            .insert(users)
-            .values({
-                identifier,
-                identifierType,
-                ...(fullName ? { fullName } : {})
-            })
-            .returning()
-        user = created
-
-        await db
-            .insert(userSettings)
-            .values({ userId: user.id })
-            .onConflictDoNothing()
-    } else if (fullName && !user.fullName) {
-        const [updated] = await db
-            .update(users)
-            .set({ fullName, updatedAt: new Date() })
-            .where(eq(users.id, user.id))
-            .returning()
-        user = updated
-    }
-
     await db.insert(loginActivities).values({
         userId: user.id,
         deviceInfo: meta?.deviceInfo || 'Unknown device',
@@ -145,6 +113,88 @@ async function findOrCreateUser(
         id: user.id,
         identifier: user.identifier,
         type: user.identifierType
+    }
+}
+
+async function signInWithProvider(
+    provider: 'google' | 'email',
+    providerSubject: string,
+    email: string,
+    fullName?: string | null,
+    meta?: LoginMeta
+): Promise<
+    | { ok: true; user: { id: string; identifier: string; type: string } }
+    | { ok: false; status: 403; error: string }
+> {
+    const [existingLink] = await db
+        .select({ userId: authProviders.userId })
+        .from(authProviders)
+        .where(
+            and(
+                eq(authProviders.provider, provider),
+                eq(authProviders.providerSubject, providerSubject)
+            )
+        )
+        .limit(1)
+
+    if (existingLink) {
+        let [user] = await db
+            .select()
+            .from(users)
+            .where(eq(users.id, existingLink.userId))
+            .limit(1)
+
+        if (user) {
+            if (fullName && !user.fullName) {
+                const [updated] = await db
+                    .update(users)
+                    .set({ fullName, updatedAt: new Date() })
+                    .where(eq(users.id, user.id))
+                    .returning()
+                user = updated
+            }
+            return { ok: true, user: await recordLoginAndFormat(user, meta) }
+        }
+    }
+
+    let [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.identifier, email))
+        .limit(1)
+
+    if (!user) {
+        const [created] = await db
+            .insert(users)
+            .values({
+                identifier: email,
+                identifierType: 'email',
+                ...(fullName ? { fullName } : {})
+            })
+            .returning()
+        user = created
+
+        await db
+            .insert(userSettings)
+            .values({ userId: user.id })
+            .onConflictDoNothing()
+
+        await db.insert(authProviders).values({
+            userId: user.id,
+            provider,
+            providerSubject,
+            identifier: email
+        })
+
+        return { ok: true, user: await recordLoginAndFormat(user, meta) }
+    }
+
+    const label = provider === 'google' ? 'Google Sign-In' : 'Email OTP'
+    const otherLabel = provider === 'google' ? 'Email OTP' : 'Google Sign-In'
+    return {
+        ok: false,
+        status: 403,
+        error: `${label} is not linked to this account. Sign in with ${otherLabel} and link it in Settings & Security.`
     }
 }
 
@@ -159,9 +209,10 @@ export abstract class AuthService {
             return null
         }
 
-        return findOrCreateUser(
+        return signInWithProvider(
+            'google',
+            decoded.uid,
             decoded.email.trim().toLowerCase(),
-            'email',
             decoded.name ?? null,
             meta
         )
@@ -211,7 +262,7 @@ export abstract class AuthService {
             .set({ usedAt: now })
             .where(eq(otpCodes.id, otpRecord.id))
 
-        return findOrCreateUser(identifier, 'email', null, meta)
+        return signInWithProvider('email', identifier, identifier, null, meta)
     }
 
     static async getUserById(userId: string) {

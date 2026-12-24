@@ -45,6 +45,15 @@ export const loginActivities = pgTable('login_activities', {
     loginAt: timestamp('login_at').defaultNow().notNull(),
 })
 
+export const authProviders = pgTable('auth_providers', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    provider: varchar('provider').notNull(), // 'google' | 'email'
+    providerSubject: varchar('provider_subject').notNull(), // Firebase UID or lowercased email
+    identifier: varchar('identifier').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 export const otpCodes = pgTable('otp_codes', {
     id: varchar('id').$defaultFn(() => createId()).primaryKey(),
     identifier: varchar('identifier').notNull(),
