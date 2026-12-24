@@ -201,6 +201,65 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Unlink a sign-in method (blocked if last remaining)' }
     })
+
+    .get('/login-activity', async ({ user }) => {
+        const activities = await ProfileService.getLoginActivity(user.id)
+        return { activities }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.loginActivityResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get recent login activity' }
+    })
+
+    .get('/trusted-devices', async ({ user, headers }) => {
+        const devices = await ProfileService.getTrustedDevices(user.id, headers['user-agent'])
+        return { devices }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.trustedDevicesResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'List trusted devices' }
+    })
+
+    .delete('/trusted-devices/:id', async ({ user, params, headers }) => {
+        const devices = await ProfileService.revokeTrustedDevice(
+            user.id,
+            params.id,
+            headers['user-agent']
+        )
+        return { devices }
+    }, {
+        auth: true,
+        params: 'profile.deviceParam',
+        response: {
+            200: 'profile.trustedDevicesResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Revoke a trusted device' }
+    })
+
+    .delete('/', async ({ user, cookie: { session }, set }) => {
+        const deleted = await ProfileService.deleteAccount(user.id)
+        if (!deleted) {
+            set.status = 404
+            return { error: 'User not found' }
+        }
+        session.remove()
+        return { message: 'Account deleted successfully' }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.messageResponse',
+            401: 'profile.errorResponse',
+            404: 'profile.errorResponse'
+        },
+        detail: { summary: 'Soft-delete account and anonymize personal data' }
+    })
     .get('/subscription', () => 'Subscription info', {
         detail: { summary: 'Get current subscription details' }
     })

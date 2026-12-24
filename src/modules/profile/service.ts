@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { authProviders, userSettings, users } from '../../db/schema'
+import { authProviders, loginActivities, userSettings, users } from '../../db/schema'
 import { firebaseAuth } from '../auth/firebase'
 import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
@@ -359,5 +359,114 @@ export abstract class ProfileService {
             )
 
         return ProfileService.getProviders(userId)
+    }
+
+    static async getLoginActivity(userId: string) {
+        return db
+            .select({
+                id: loginActivities.id,
+                deviceInfo: loginActivities.deviceInfo,
+                ipAddress: loginActivities.ipAddress,
+                loginAt: loginActivities.loginAt
+            })
+            .from(loginActivities)
+            .where(eq(loginActivities.userId, userId))
+            .orderBy(desc(loginActivities.loginAt))
+            .limit(30)
+    }
+
+    static async getTrustedDevices(userId: string, currentUserAgent?: string) {
+        const rows = await db
+            .select({
+                id: loginActivities.id,
+                deviceInfo: loginActivities.deviceInfo,
+                ipAddress: loginActivities.ipAddress,
+                loginAt: loginActivities.loginAt
+            })
+            .from(loginActivities)
+            .where(eq(loginActivities.userId, userId))
+            .orderBy(desc(loginActivities.loginAt))
+            .limit(100)
+
+        const seen = new Set<string>()
+        const devices: Array<{
+            id: string
+            deviceInfo: string
+            ipAddress: string | null
+            lastActiveAt: Date
+            isCurrent: boolean
+        }> = []
+
+        for (const row of rows) {
+            if (seen.has(row.deviceInfo)) continue
+            seen.add(row.deviceInfo)
+            devices.push({
+                id: row.id,
+                deviceInfo: row.deviceInfo,
+                ipAddress: row.ipAddress,
+                lastActiveAt: row.loginAt,
+                isCurrent: Boolean(currentUserAgent && row.deviceInfo === currentUserAgent)
+            })
+        }
+
+        return devices
+    }
+
+    static async revokeTrustedDevice(userId: string, activityId: string, currentUserAgent?: string) {
+        const [target] = await db
+            .select({ deviceInfo: loginActivities.deviceInfo })
+            .from(loginActivities)
+            .where(and(eq(loginActivities.id, activityId), eq(loginActivities.userId, userId)))
+            .limit(1)
+
+        if (target) {
+            await db
+                .delete(loginActivities)
+                .where(and(eq(loginActivities.userId, userId), eq(loginActivities.deviceInfo, target.deviceInfo)))
+        }
+
+        return ProfileService.getTrustedDevices(userId, currentUserAgent)
+    }
+
+    static async deleteAccount(userId: string) {
+        const [existing] = await db
+            .select({
+                id: users.id,
+                identifier: users.identifier,
+                avatarPath: users.avatarPath
+            })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1)
+
+        if (!existing) {
+            return false
+        }
+
+        await deleteStorageObject(existing.avatarPath)
+
+        await db.delete(authProviders).where(eq(authProviders.userId, userId))
+        await db.delete(userSettings).where(eq(userSettings.userId, userId))
+        await db.delete(loginActivities).where(eq(loginActivities.userId, userId))
+
+        // Soft-delete and anonymize PII while preserving user.id for referential integrity.
+        const now = new Date()
+        await db
+            .update(users)
+            .set({
+                identifier: `deleted_${userId}_${existing.identifier}`,
+                fullName: 'Deleted User',
+                avatarUrl: null,
+                avatarPath: null,
+                dateOfBirth: null,
+                gender: null,
+                countryOfResidence: null,
+                homeAirport: null,
+                deletedAt: now,
+                updatedAt: now
+            })
+            .where(eq(users.id, userId))
+
+        return true
     }
 }

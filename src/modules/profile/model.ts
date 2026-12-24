@@ -57,6 +57,33 @@ export const profileModels = {
     }),
     providerParam: t.Object({
         provider: t.Union([t.Literal('google'), t.Literal('email')])
+    }),
+    loginActivityResponse: t.Object({
+        activities: t.Array(
+            t.Object({
+                id: t.String(),
+                deviceInfo: t.String(),
+                ipAddress: t.Nullable(t.String()),
+                loginAt: t.Date()
+            })
+        )
+    }),
+    trustedDevicesResponse: t.Object({
+        devices: t.Array(
+            t.Object({
+                id: t.String(),
+                deviceInfo: t.String(),
+                ipAddress: t.Nullable(t.String()),
+                lastActiveAt: t.Date(),
+                isCurrent: t.Boolean()
+            })
+        )
+    }),
+    deviceParam: t.Object({
+        id: t.String()
+    }),
+    messageResponse: t.Object({
+        message: t.String()
     })
 }
 
@@ -73,5 +100,9 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.providersResponse': profileModels.providersResponse,
         'profile.linkGoogleBody': profileModels.linkGoogleBody,
         'profile.providerParam': profileModels.providerParam,
+        'profile.loginActivityResponse': profileModels.loginActivityResponse,
+        'profile.trustedDevicesResponse': profileModels.trustedDevicesResponse,
+        'profile.deviceParam': profileModels.deviceParam,
+        'profile.messageResponse': profileModels.messageResponse,
         'profile.errorResponse': profileModels.errorResponse
     })
