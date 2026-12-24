@@ -55,6 +55,24 @@ export const authProviders = pgTable('auth_providers', {
     createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
+export const fcmTokens = pgTable('fcm_tokens', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    token: varchar('token').notNull().unique(),
+    deviceInfo: varchar('device_info'),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
+export const notifications = pgTable('notifications', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    title: varchar('title').notNull(),
+    body: varchar('body').notNull(),
+    type: varchar('type').default('general').notNull(),
+    isRead: boolean('is_read').default(false).notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
 export const otpCodes = pgTable('otp_codes', {
     id: varchar('id').$defaultFn(() => createId()).primaryKey(),
     identifier: varchar('identifier').notNull(),
