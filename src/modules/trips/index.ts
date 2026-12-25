@@ -105,8 +105,57 @@ export const trips = new Elysia({ prefix: '/trips', detail: { tags: ['Trips'] } 
         },
         detail: { summary: 'Update a trip member role' }
     })
-    .get('/:id/events', ({ params: { id } }) => `Events for trip ${id}`, {
+    .get('/:id/events', async ({ user, params, status }) => {
+        const data = await TripsService.listEvents(user.id, params.id)
+        if (!data) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return data
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        response: {
+            200: 'trips.eventsResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
         detail: { summary: 'Get timeline itinerary for a trip' }
+    })
+    .post('/:id/events', async ({ user, params, body, status }) => {
+        const event = await TripsService.createEvent(user.id, params.id, body)
+        if (!event) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return {
+            event,
+            message: 'Event added!'
+        }
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        body: 'trips.createEventBody',
+        response: {
+            200: 'trips.createEventResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
+        detail: { summary: 'Add an itinerary event to a trip' }
+    })
+    .delete('/:id/events/:eventId', async ({ user, params, status }) => {
+        const ok = await TripsService.deleteEvent(user.id, params.id, params.eventId)
+        if (!ok) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return { message: 'Event deleted' }
+    }, {
+        auth: true,
+        params: 'trips.eventParam',
+        response: {
+            200: 'trips.messageResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
+        detail: { summary: 'Delete an itinerary event from a trip' }
     })
     .get('/:id/expenses', ({ params: { id } }) => `Expenses for trip ${id}`, {
         detail: { summary: 'Get budget and expenses for a trip' }

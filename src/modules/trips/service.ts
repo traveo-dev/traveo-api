@@ -458,4 +458,118 @@ export abstract class TripsService {
         const data = await this.getMembers(userId, tripId)
         return { ok: true as const, data: data! }
     }
+
+    static async listEvents(userId: string, tripId: string) {
+        const [membership] = await db
+            .select({ tripId: tripMembers.tripId })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const rows = await db
+            .select()
+            .from(tripEvents)
+            .where(eq(tripEvents.tripId, tripId))
+            .orderBy(tripEvents.startTime)
+
+        return {
+            events: rows.map((ev) => {
+                const d = (ev.details ?? {}) as Record<string, unknown>
+                const tags = Array.isArray(d.tags)
+                    ? d.tags.map((item) => String(item))
+                    : ev.cost != null
+                        ? [`$${Math.round(ev.cost)}`]
+                        : []
+
+                return {
+                    id: ev.id,
+                    tripId: ev.tripId,
+                    type: ev.type,
+                    title: ev.title,
+                    subtitle: typeof d.subtitle === 'string' ? d.subtitle : ev.type,
+                    duration: typeof d.duration === 'string' ? d.duration : '1h',
+                    startTime: ev.startTime.toISOString(),
+                    endTime: ev.endTime ? ev.endTime.toISOString() : null,
+                    cost: ev.cost ?? null,
+                    tags
+                }
+            })
+        }
+    }
+
+    static async createEvent(
+        userId: string,
+        tripId: string,
+        body: {
+            type: string
+            title: string
+            subtitle?: string
+            duration?: string
+            startTime: string
+            endTime?: string
+            cost?: number
+            tags?: string[]
+        }
+    ) {
+        const [membership] = await db
+            .select({ tripId: tripMembers.tripId })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const startDate = new Date(body.startTime)
+        const endDate = body.endTime ? new Date(body.endTime) : null
+
+        const [inserted] = await db
+            .insert(tripEvents)
+            .values({
+                tripId,
+                type: body.type.toLowerCase(),
+                title: body.title.trim(),
+                startTime: Number.isNaN(startDate.getTime()) ? new Date() : startDate,
+                endTime: endDate && !Number.isNaN(endDate.getTime()) ? endDate : null,
+                paidBy: userId,
+                cost: body.cost ?? null,
+                details: {
+                    subtitle: body.subtitle?.trim() || body.type,
+                    duration: body.duration?.trim() || '1h',
+                    tags: body.tags ?? (body.cost != null ? [`$${Math.round(body.cost)}`] : [])
+                }
+            })
+            .returning()
+
+        const d = (inserted.details ?? {}) as Record<string, unknown>
+        return {
+            id: inserted.id,
+            tripId: inserted.tripId,
+            type: inserted.type,
+            title: inserted.title,
+            subtitle: typeof d.subtitle === 'string' ? d.subtitle : inserted.type,
+            duration: typeof d.duration === 'string' ? d.duration : '1h',
+            startTime: inserted.startTime.toISOString(),
+            endTime: inserted.endTime ? inserted.endTime.toISOString() : null,
+            cost: inserted.cost ?? null,
+            tags: Array.isArray(d.tags) ? d.tags.map((item) => String(item)) : []
+        }
+    }
+
+    static async deleteEvent(userId: string, tripId: string, eventId: string) {
+        const [membership] = await db
+            .select({ tripId: tripMembers.tripId })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return false
+
+        await db
+            .delete(tripEvents)
+            .where(and(eq(tripEvents.id, eventId), eq(tripEvents.tripId, tripId)))
+
+        return true
+    }
 }

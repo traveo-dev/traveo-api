@@ -37,6 +37,19 @@ export const TripInviteSchema = t.Object({
     createdAt: t.String()
 })
 
+export const TripEventSchema = t.Object({
+    id: t.String(),
+    tripId: t.String(),
+    type: t.String(),
+    title: t.String(),
+    subtitle: t.String(),
+    duration: t.String(),
+    startTime: t.String(),
+    endTime: t.Nullable(t.String()),
+    cost: t.Nullable(t.Number()),
+    tags: t.Array(t.String())
+})
+
 export const TripSummarySchema = t.Object({
     id: t.String(),
     name: t.String(),
@@ -95,6 +108,30 @@ export const TripsModel = new Elysia({ name: 'Model.Trips' }).model({
     }),
     'trips.updateRoleBody': t.Object({
         role: t.Union([t.Literal('owner'), t.Literal('editor'), t.Literal('viewer')])
+    }),
+    'trips.eventParam': t.Object({
+        id: t.String(),
+        eventId: t.String()
+    }),
+    'trips.eventsResponse': t.Object({
+        events: t.Array(TripEventSchema)
+    }),
+    'trips.createEventBody': t.Object({
+        type: t.String({ minLength: 1 }),
+        title: t.String({ minLength: 1 }),
+        subtitle: t.Optional(t.String()),
+        duration: t.Optional(t.String()),
+        startTime: t.String({ minLength: 1 }),
+        endTime: t.Optional(t.String()),
+        cost: t.Optional(t.Number()),
+        tags: t.Optional(t.Array(t.String()))
+    }),
+    'trips.createEventResponse': t.Object({
+        event: TripEventSchema,
+        message: t.String()
+    }),
+    'trips.messageResponse': t.Object({
+        message: t.String()
     }),
     'trips.errorResponse': t.Object({
         error: t.String()
