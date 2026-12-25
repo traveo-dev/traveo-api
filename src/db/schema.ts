@@ -97,12 +97,16 @@ export const properties = pgTable('properties', {
     id: varchar('id').$defaultFn(() => createId()).primaryKey(),
     name: varchar('name').notNull(),
     type: varchar('type').notNull(), // Villa, Cottage, Resort, Hotel
+    category: varchar('category').default('stays').notNull(), // 'stays' | 'flights' | 'rentals' | 'tours'
     description: varchar('description'),
+    address: varchar('address'),
+    phone: varchar('phone'),
     pricePerNight: real('price_per_night').notNull(),
     rating: real('rating'),
     bedrooms: integer('bedrooms').notNull(),
     bathrooms: integer('bathrooms').notNull(),
     maxGuests: integer('max_guests').notNull(),
+    isTrending: boolean('is_trending').default(false).notNull(),
     locationId: varchar('location_id').references(() => locations.id).notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
 })
@@ -128,6 +132,17 @@ export const propertyGalleries = pgTable('property_galleries', {
 export const userFavorites = pgTable('user_favorites', {
     userId: varchar('user_id').references(() => users.id).notNull(),
     propertyId: varchar('property_id').references(() => properties.id).notNull(),
+})
+
+export const recentSearches = pgTable('recent_searches', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    propertyId: varchar('property_id').references(() => properties.id),
+    title: varchar('title').notNull(),
+    subtitle: varchar('subtitle').notNull(),
+    location: varchar('location'),
+    category: varchar('category'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
 // ==========================================
@@ -280,6 +295,7 @@ export const table = {
     propertyAmenities,
     propertyGalleries,
     userFavorites,
+    recentSearches,
     subscriptions,
     paymentMethods,
     receipts,
