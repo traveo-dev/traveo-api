@@ -2,6 +2,8 @@ import { createId } from '@paralleldrive/cuid2'
 import { and, desc, eq, ilike, inArray, sql } from 'drizzle-orm'
 import { db } from '../../db'
 import {
+    expenses,
+    expenseSplits,
     locations,
     tripDestinations,
     tripEvents,
@@ -571,5 +573,159 @@ export abstract class TripsService {
             .where(and(eq(tripEvents.id, eventId), eq(tripEvents.tripId, tripId)))
 
         return true
+    }
+
+    static async listExpenses(userId: string, tripId: string) {
+        const [membership] = await db
+            .select({ tripId: tripMembers.tripId })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const [[tripRow], memberCountRow, expenseRows] = await Promise.all([
+            db
+                .select({ totalBudget: trips.totalBudget })
+                .from(trips)
+                .where(eq(trips.id, tripId))
+                .limit(1),
+            db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(tripMembers)
+                .where(eq(tripMembers.tripId, tripId)),
+            db
+                .select({
+                    id: expenses.id,
+                    tripId: expenses.tripId,
+                    title: expenses.title,
+                    amount: expenses.amount,
+                    currency: expenses.currency,
+                    category: expenses.category,
+                    paidBy: expenses.paidBy,
+                    paidByName: users.fullName,
+                    paidByIdentifier: users.identifier,
+                    date: expenses.date
+                })
+                .from(expenses)
+                .innerJoin(users, eq(expenses.paidBy, users.id))
+                .where(eq(expenses.tripId, tripId))
+                .orderBy(desc(expenses.date))
+        ])
+
+        const totalBudget = tripRow?.totalBudget ?? 2000
+        const memberCount = Math.max(memberCountRow[0]?.count ?? 1, 1)
+        const totalSpent = expenseRows.reduce((sum, e) => sum + e.amount, 0)
+        const remaining = Math.max(totalBudget - totalSpent, 0)
+        const usedPercent = totalBudget > 0 ? Math.min(Math.round((totalSpent / totalBudget) * 100), 100) : 0
+        const perPerson = totalSpent / memberCount
+
+        const categoryTotals = new Map<string, { count: number; totalAmount: number }>()
+        for (const e of expenseRows) {
+            const key = e.category.toLowerCase()
+            const prev = categoryTotals.get(key) ?? { count: 0, totalAmount: 0 }
+            categoryTotals.set(key, {
+                count: prev.count + 1,
+                totalAmount: prev.totalAmount + e.amount
+            })
+        }
+
+        const orderedCategories = ['stay', 'transport', 'food', 'tickets']
+        const categories = orderedCategories.map((cat) => {
+            const stats = categoryTotals.get(cat) ?? { count: 0, totalAmount: 0 }
+            return {
+                category: cat,
+                count: stats.count,
+                totalAmount: stats.totalAmount
+            }
+        })
+
+        return {
+            totalBudget,
+            totalSpent,
+            remaining,
+            usedPercent,
+            perPerson,
+            categories,
+            expenses: expenseRows.map((e) => ({
+                id: e.id,
+                tripId: e.tripId,
+                title: e.title,
+                amount: e.amount,
+                currency: e.currency,
+                category: e.category,
+                paidBy: e.paidBy,
+                paidByName: e.paidByName?.trim() || e.paidByIdentifier,
+                date: e.date
+            }))
+        }
+    }
+
+    static async createExpense(
+        userId: string,
+        tripId: string,
+        body: {
+            title: string
+            amount: number
+            category: string
+            currency?: string
+            date?: string
+        }
+    ) {
+        const [membership] = await db
+            .select({ tripId: tripMembers.tripId })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const dateStr = body.date?.trim() || new Date().toISOString().slice(0, 10)
+        const [inserted] = await db
+            .insert(expenses)
+            .values({
+                tripId,
+                title: body.title.trim(),
+                amount: body.amount,
+                currency: body.currency ?? 'USD',
+                category: body.category.toLowerCase(),
+                paidBy: userId,
+                date: dateStr
+            })
+            .returning()
+
+        const members = await db
+            .select({ userId: tripMembers.userId })
+            .from(tripMembers)
+            .where(eq(tripMembers.tripId, tripId))
+
+        if (members.length > 0) {
+            const splitAmount = Number((body.amount / members.length).toFixed(2))
+            await db.insert(expenseSplits).values(
+                members.map((m) => ({
+                    expenseId: inserted.id,
+                    userId: m.userId,
+                    amountOwed: m.userId === userId ? 0 : splitAmount
+                }))
+            )
+        }
+
+        const [payer] = await db
+            .select({ fullName: users.fullName, identifier: users.identifier })
+            .from(users)
+            .where(eq(users.id, userId))
+            .limit(1)
+
+        return {
+            id: inserted.id,
+            tripId: inserted.tripId,
+            title: inserted.title,
+            amount: inserted.amount,
+            currency: inserted.currency,
+            category: inserted.category,
+            paidBy: inserted.paidBy,
+            paidByName: payer?.fullName?.trim() || payer?.identifier || 'You',
+            date: inserted.date
+        }
     }
 }

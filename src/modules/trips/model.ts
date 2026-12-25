@@ -50,6 +50,24 @@ export const TripEventSchema = t.Object({
     tags: t.Array(t.String())
 })
 
+export const TripBudgetCategorySchema = t.Object({
+    category: t.String(),
+    count: t.Number(),
+    totalAmount: t.Number()
+})
+
+export const TripExpenseSchema = t.Object({
+    id: t.String(),
+    tripId: t.String(),
+    title: t.String(),
+    amount: t.Number(),
+    currency: t.String(),
+    category: t.String(),
+    paidBy: t.String(),
+    paidByName: t.String(),
+    date: t.String()
+})
+
 export const TripSummarySchema = t.Object({
     id: t.String(),
     name: t.String(),
@@ -131,6 +149,26 @@ export const TripsModel = new Elysia({ name: 'Model.Trips' }).model({
         message: t.String()
     }),
     'trips.messageResponse': t.Object({
+        message: t.String()
+    }),
+    'trips.expensesResponse': t.Object({
+        totalBudget: t.Number(),
+        totalSpent: t.Number(),
+        remaining: t.Number(),
+        usedPercent: t.Number(),
+        perPerson: t.Number(),
+        categories: t.Array(TripBudgetCategorySchema),
+        expenses: t.Array(TripExpenseSchema)
+    }),
+    'trips.createExpenseBody': t.Object({
+        title: t.String({ minLength: 1 }),
+        amount: t.Number({ minimum: 0.01 }),
+        category: t.String({ minLength: 1 }),
+        currency: t.Optional(t.String()),
+        date: t.Optional(t.String())
+    }),
+    'trips.createExpenseResponse': t.Object({
+        expense: TripExpenseSchema,
         message: t.String()
     }),
     'trips.errorResponse': t.Object({

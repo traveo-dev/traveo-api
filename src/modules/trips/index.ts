@@ -157,9 +157,39 @@ export const trips = new Elysia({ prefix: '/trips', detail: { tags: ['Trips'] } 
         },
         detail: { summary: 'Delete an itinerary event from a trip' }
     })
-    .get('/:id/expenses', ({ params: { id } }) => `Expenses for trip ${id}`, {
+    .get('/:id/expenses', async ({ user, params, status }) => {
+        const data = await TripsService.listExpenses(user.id, params.id)
+        if (!data) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return data
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        response: {
+            200: 'trips.expensesResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
         detail: { summary: 'Get budget and expenses for a trip' }
     })
-    .post('/:id/expenses', () => 'Add an expense', {
+    .post('/:id/expenses', async ({ user, params, body, status }) => {
+        const expense = await TripsService.createExpense(user.id, params.id, body)
+        if (!expense) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return {
+            expense,
+            message: 'Expense added!'
+        }
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        body: 'trips.createExpenseBody',
+        response: {
+            200: 'trips.createExpenseResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
         detail: { summary: 'Add an expense to the trip' }
     })
