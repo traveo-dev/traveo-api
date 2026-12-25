@@ -7,7 +7,8 @@ import {
     tripEvents,
     tripInvites,
     tripMembers,
-    trips
+    trips,
+    users
 } from '../../db/schema'
 
 const DEFAULT_COVER_IMAGES = [
@@ -337,5 +338,124 @@ export abstract class TripsService {
 
         const hydrated = await this.getById(userId, created.id)
         return hydrated!
+    }
+
+    static async getMembers(userId: string, tripId: string) {
+        const [membership] = await db
+            .select({ role: tripMembers.role })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const [memberRows, inviteRows] = await Promise.all([
+            db
+                .select({
+                    userId: tripMembers.userId,
+                    role: tripMembers.role,
+                    fullName: users.fullName,
+                    identifier: users.identifier,
+                    avatarUrl: users.avatarUrl
+                })
+                .from(tripMembers)
+                .innerJoin(users, eq(tripMembers.userId, users.id))
+                .where(eq(tripMembers.tripId, tripId)),
+            db
+                .select({
+                    id: tripInvites.id,
+                    emailOrPhone: tripInvites.emailOrPhone,
+                    inviteCode: tripInvites.inviteCode,
+                    status: tripInvites.status,
+                    createdAt: tripInvites.createdAt
+                })
+                .from(tripInvites)
+                .where(and(eq(tripInvites.tripId, tripId), eq(tripInvites.status, 'pending')))
+                .orderBy(desc(tripInvites.createdAt))
+        ])
+
+        return {
+            members: memberRows.map((m) => {
+                const isSelf = m.userId === userId
+                const displayName = m.fullName?.trim() || m.identifier
+                const subtitle = isSelf ? 'You · trip member' : m.identifier
+                return {
+                    userId: m.userId,
+                    name: displayName,
+                    subtitle,
+                    role: m.role,
+                    avatarUrl: m.avatarUrl ?? null,
+                    isCurrentUser: isSelf
+                }
+            }),
+            pendingInvites: inviteRows.map((inv) => ({
+                id: inv.id,
+                emailOrPhone: inv.emailOrPhone,
+                inviteCode: inv.inviteCode,
+                status: inv.status,
+                createdAt: inv.createdAt.toISOString()
+            }))
+        }
+    }
+
+    static async addInvites(userId: string, tripId: string, invites: string[]) {
+        const [membership] = await db
+            .select({ role: tripMembers.role })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) return null
+
+        const existingInvites = await db
+            .select({ emailOrPhone: tripInvites.emailOrPhone })
+            .from(tripInvites)
+            .where(eq(tripInvites.tripId, tripId))
+
+        const existingSet = new Set(existingInvites.map((i) => i.emailOrPhone.toLowerCase()))
+        const toInsert = invites
+            .map((e) => e.trim())
+            .filter((e) => e.length > 0 && !existingSet.has(e.toLowerCase()))
+
+        if (toInsert.length > 0) {
+            await db.insert(tripInvites).values(
+                toInsert.map((emailOrPhone) => ({
+                    tripId,
+                    emailOrPhone,
+                    inviteCode: createId().slice(0, 8).toUpperCase(),
+                    status: 'pending'
+                }))
+            )
+        }
+
+        return this.getMembers(userId, tripId)
+    }
+
+    static async updateMemberRole(
+        userId: string,
+        tripId: string,
+        targetUserId: string,
+        role: 'owner' | 'editor' | 'viewer'
+    ) {
+        const [membership] = await db
+            .select({ role: tripMembers.role })
+            .from(tripMembers)
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, userId)))
+            .limit(1)
+
+        if (!membership) {
+            return { ok: false as const, status: 404 as const, error: 'Trip not found' }
+        }
+        if (membership.role !== 'owner') {
+            return { ok: false as const, status: 403 as const, error: 'Only trip owner can change roles' }
+        }
+
+        await db
+            .update(tripMembers)
+            .set({ role })
+            .where(and(eq(tripMembers.tripId, tripId), eq(tripMembers.userId, targetUserId)))
+
+        const data = await this.getMembers(userId, tripId)
+        return { ok: true as const, data: data! }
     }
 }

@@ -20,6 +20,23 @@ export const LiveTransitSchema = t.Object({
     rightValue: t.String()
 })
 
+export const TripMemberSchema = t.Object({
+    userId: t.String(),
+    name: t.String(),
+    subtitle: t.String(),
+    role: t.String(),
+    avatarUrl: t.Nullable(t.String()),
+    isCurrentUser: t.Boolean()
+})
+
+export const TripInviteSchema = t.Object({
+    id: t.String(),
+    emailOrPhone: t.String(),
+    inviteCode: t.String(),
+    status: t.String(),
+    createdAt: t.String()
+})
+
 export const TripSummarySchema = t.Object({
     id: t.String(),
     name: t.String(),
@@ -64,6 +81,20 @@ export const TripsModel = new Elysia({ name: 'Model.Trips' }).model({
     'trips.createResponse': t.Object({
         trip: TripSummarySchema,
         message: t.String()
+    }),
+    'trips.memberParam': t.Object({
+        id: t.String(),
+        userId: t.String()
+    }),
+    'trips.membersResponse': t.Object({
+        members: t.Array(TripMemberSchema),
+        pendingInvites: t.Array(TripInviteSchema)
+    }),
+    'trips.inviteBody': t.Object({
+        invites: t.Array(t.String({ minLength: 1 }))
+    }),
+    'trips.updateRoleBody': t.Object({
+        role: t.Union([t.Literal('owner'), t.Literal('editor'), t.Literal('viewer')])
     }),
     'trips.errorResponse': t.Object({
         error: t.String()

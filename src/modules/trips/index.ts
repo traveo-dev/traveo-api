@@ -51,11 +51,59 @@ export const trips = new Elysia({ prefix: '/trips', detail: { tags: ['Trips'] } 
         },
         detail: { summary: 'Get trip by ID' }
     })
-    .get('/:id/members', ({ params: { id } }) => `Members for trip ${id}`, {
-        detail: { summary: 'Get members of a trip' }
+    .get('/:id/members', async ({ user, params, status }) => {
+        const data = await TripsService.getMembers(user.id, params.id)
+        if (!data) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return data
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        response: {
+            200: 'trips.membersResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
+        detail: { summary: 'Get members and pending invites of a trip' }
     })
-    .post('/:id/invites', () => 'Create an invite', {
-        detail: { summary: 'Invite a friend to the trip' }
+    .post('/:id/invites', async ({ user, params, body, status }) => {
+        const data = await TripsService.addInvites(user.id, params.id, body.invites)
+        if (!data) {
+            return status(404, { error: 'Trip not found' })
+        }
+        return data
+    }, {
+        auth: true,
+        params: 'trips.idParam',
+        body: 'trips.inviteBody',
+        response: {
+            200: 'trips.membersResponse',
+            401: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
+        detail: { summary: 'Invite friends to the trip' }
+    })
+    .patch('/:id/members/:userId', async ({ user, params, body, status }) => {
+        const result = await TripsService.updateMemberRole(user.id, params.id, params.userId, body.role)
+        if (!result.ok) {
+            if (result.status === 403) {
+                return status(403, { error: result.error })
+            }
+            return status(404, { error: result.error })
+        }
+        return result.data
+    }, {
+        auth: true,
+        params: 'trips.memberParam',
+        body: 'trips.updateRoleBody',
+        response: {
+            200: 'trips.membersResponse',
+            401: 'trips.errorResponse',
+            403: 'trips.errorResponse',
+            404: 'trips.errorResponse'
+        },
+        detail: { summary: 'Update a trip member role' }
     })
     .get('/:id/events', ({ params: { id } }) => `Events for trip ${id}`, {
         detail: { summary: 'Get timeline itinerary for a trip' }
