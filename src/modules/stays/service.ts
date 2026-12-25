@@ -281,7 +281,6 @@ async function seedIfEmpty(): Promise<void> {
 
 export abstract class StaysService {
     static async getCategories() {
-        await ensureSeeded()
         const rows = await db
             .select({
                 category: properties.category,
@@ -302,7 +301,6 @@ export abstract class StaysService {
     }
 
     static async getLocations() {
-        await ensureSeeded()
         const rows = await db
             .select({
                 id: locations.id,
@@ -325,8 +323,6 @@ export abstract class StaysService {
         },
         userId?: string
     ) {
-        await ensureSeeded()
-
         const conditions = []
 
         if (filters.category && filters.category.toLowerCase() !== 'all') {
@@ -473,8 +469,6 @@ export abstract class StaysService {
     }
 
     static async getById(propertyId: string, userId?: string) {
-        await ensureSeeded()
-
         const [row] = await db
             .select({
                 id: properties.id,
@@ -560,8 +554,6 @@ export abstract class StaysService {
     }
 
     static async toggleFavorite(userId: string, propertyId: string) {
-        await ensureSeeded()
-
         const [existingProp] = await db
             .select({ id: properties.id })
             .from(properties)

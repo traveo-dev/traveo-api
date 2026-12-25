@@ -225,8 +225,6 @@ async function hydrateTrips(tripRows: (typeof trips.$inferSelect)[]) {
 
 export abstract class TripsService {
     static async list(userId: string, statusFilter?: string) {
-        await seedStarterTripsForUser(userId)
-
         const memberRows = await db
             .select({ tripId: tripMembers.tripId })
             .from(tripMembers)
