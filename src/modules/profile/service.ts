@@ -951,4 +951,59 @@ export abstract class ProfileService {
 
         return this.getPaymentMethods(userId)
     }
+
+    static async getLocalePreferences(userId: string) {
+        const [existing] = await db
+            .select({
+                language: userSettings.language,
+                currency: userSettings.currency,
+                dateFormat: userSettings.dateFormat,
+                timeFormat: userSettings.timeFormat,
+                units: userSettings.units
+            })
+            .from(userSettings)
+            .where(eq(userSettings.userId, userId))
+            .limit(1)
+
+        if (existing) return existing
+
+        const [created] = await db
+            .insert(userSettings)
+            .values({ userId })
+            .returning({
+                language: userSettings.language,
+                currency: userSettings.currency,
+                dateFormat: userSettings.dateFormat,
+                timeFormat: userSettings.timeFormat,
+                units: userSettings.units
+            })
+
+        return created
+    }
+
+    static async updateLocalePreferences(
+        userId: string,
+        body: Partial<{
+            language: string
+            currency: string
+            dateFormat: string
+            timeFormat: string
+            units: string
+        }>
+    ) {
+        await this.getLocalePreferences(userId)
+        const [updated] = await db
+            .update(userSettings)
+            .set(body)
+            .where(eq(userSettings.userId, userId))
+            .returning({
+                language: userSettings.language,
+                currency: userSettings.currency,
+                dateFormat: userSettings.dateFormat,
+                timeFormat: userSettings.timeFormat,
+                units: userSettings.units
+            })
+
+        return updated
+    }
 }

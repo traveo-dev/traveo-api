@@ -473,3 +473,26 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Update billing address and checkout card-save preference' }
     })
+
+    .get('/locale', async ({ user }) => {
+        return ProfileService.getLocalePreferences(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.localeResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get language, currency, and format preferences' }
+    })
+
+    .patch('/locale', async ({ user, body }) => {
+        return ProfileService.updateLocalePreferences(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.updateLocaleBody',
+        response: {
+            200: 'profile.localeResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Update language, currency, or format preferences' }
+    })

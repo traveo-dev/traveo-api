@@ -229,6 +229,20 @@ export const profileModels = {
     updateBillingBody: t.Object({
         billingAddress: t.Optional(t.Nullable(t.String())),
         saveCardsForCheckout: t.Optional(t.Boolean())
+    }),
+    localeResponse: t.Object({
+        language: t.String(),
+        currency: t.String(),
+        dateFormat: t.String(),
+        timeFormat: t.String(),
+        units: t.String()
+    }),
+    updateLocaleBody: t.Object({
+        language: t.Optional(t.String()),
+        currency: t.Optional(t.String()),
+        dateFormat: t.Optional(t.String()),
+        timeFormat: t.Optional(t.String()),
+        units: t.Optional(t.String())
     })
 }
 
@@ -261,5 +275,7 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.paymentMethodsResponse': profileModels.paymentMethodsResponse,
         'profile.addPaymentMethodBody': profileModels.addPaymentMethodBody,
         'profile.updateBillingBody': profileModels.updateBillingBody,
+        'profile.localeResponse': profileModels.localeResponse,
+        'profile.updateLocaleBody': profileModels.updateLocaleBody,
         'profile.errorResponse': profileModels.errorResponse
     })

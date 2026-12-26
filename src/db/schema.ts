@@ -38,6 +38,11 @@ export const userSettings = pgTable('user_settings', {
     emailOffers: boolean('email_offers').default(false).notNull(),
     billingAddress: varchar('billing_address'),
     saveCardsForCheckout: boolean('save_cards_for_checkout').default(true).notNull(),
+    language: varchar('language').default('English').notNull(),
+    currency: varchar('currency').default('USD').notNull(),
+    dateFormat: varchar('date_format').default('DD.MM.YYYY').notNull(),
+    timeFormat: varchar('time_format').default('24-hour').notNull(),
+    units: varchar('units').default('Metric · km').notNull(),
 })
 
 export const loginActivities = pgTable('login_activities', {
