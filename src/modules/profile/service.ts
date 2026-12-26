@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { authProviders, bookings, loginActivities, notifications, passengers, paymentMethods, receipts, subscriptions, travelDocuments, travelPreferences, userSettings, users } from '../../db/schema'
+import { authProviders, bookings, loginActivities, notifications, passengers, paymentMethods, receipts, subscriptions, supportTickets, travelDocuments, travelPreferences, userSettings, users } from '../../db/schema'
 import { firebaseAuth } from '../auth/firebase'
 import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
@@ -1005,5 +1005,145 @@ export abstract class ProfileService {
             })
 
         return updated
+    }
+
+    static getSupportInfo() {
+        return {
+            supportEmail: 'support@traveo.com',
+            supportPhone: '+18884021190',
+            faqs: [
+                {
+                    question: 'How do I cancel a booking?',
+                    answer: 'Open your trip or booking, tap Manage booking and choose Cancel. Free cancellation is available within 24 hours on Pro, and on fares marked Refundable.'
+                },
+                {
+                    question: 'When will my refund arrive?',
+                    answer: 'Refunds return to your original payment method. Most arrive within 5–10 business days after cancellation is confirmed.'
+                },
+                {
+                    question: 'Can I change a passenger name?',
+                    answer: 'Small corrections can be made from Passengers & Docs. For ticketed airline changes, contact support so we can check carrier rules.'
+                },
+                {
+                    question: 'How does Traveo Pro 7-day trial work?',
+                    answer: 'You get full Pro benefits for 7 days. You can switch plans or cancel anytime in Plan & Subscription before renewal.'
+                }
+            ]
+        }
+    }
+
+    static async createSupportTicket(
+        userId: string,
+        body: { subject: string; message: string; channel?: string }
+    ) {
+        const [ticket] = await db
+            .insert(supportTickets)
+            .values({
+                userId,
+                subject: body.subject.trim(),
+                message: body.message.trim(),
+                channel: body.channel?.trim() || 'in_app',
+                status: 'open'
+            })
+            .returning()
+
+        await db.insert(notifications).values({
+            userId,
+            title: 'Support Request Received',
+            body: `We received your request "${ticket.subject}". Reference: ${ticket.id.slice(0, 8).toUpperCase()}.`,
+            type: 'support'
+        })
+
+        return {
+            id: ticket.id,
+            status: ticket.status,
+            message: 'Support request submitted! Our team will reply shortly.'
+        }
+    }
+
+    static async getPrivacySettings(userId: string) {
+        const [existing] = await db
+            .select({
+                analyticsEnabled: userSettings.analyticsEnabled,
+                personalisedOffersEnabled: userSettings.personalisedOffersEnabled
+            })
+            .from(userSettings)
+            .where(eq(userSettings.userId, userId))
+            .limit(1)
+
+        if (existing) {
+            return {
+                version: '4.2',
+                lastUpdated: '12 June 2026',
+                ...existing
+            }
+        }
+
+        const [created] = await db
+            .insert(userSettings)
+            .values({ userId })
+            .returning({
+                analyticsEnabled: userSettings.analyticsEnabled,
+                personalisedOffersEnabled: userSettings.personalisedOffersEnabled
+            })
+
+        return {
+            version: '4.2',
+            lastUpdated: '12 June 2026',
+            ...created
+        }
+    }
+
+    static async updatePrivacySettings(
+        userId: string,
+        body: Partial<{ analyticsEnabled: boolean; personalisedOffersEnabled: boolean }>
+    ) {
+        await this.getPrivacySettings(userId)
+        const [updated] = await db
+            .update(userSettings)
+            .set(body)
+            .where(eq(userSettings.userId, userId))
+            .returning({
+                analyticsEnabled: userSettings.analyticsEnabled,
+                personalisedOffersEnabled: userSettings.personalisedOffersEnabled
+            })
+
+        return {
+            version: '4.2',
+            lastUpdated: '12 June 2026',
+            ...updated
+        }
+    }
+
+    static async exportUserData(userId: string) {
+        const [userRow, passengerRows, docRows, bookingRows, receiptRows] = await Promise.all([
+            db.select().from(users).where(eq(users.id, userId)).limit(1),
+            db.select().from(passengers).where(eq(passengers.userId, userId)),
+            db.select().from(travelDocuments).where(eq(travelDocuments.userId, userId)),
+            db.select().from(bookings).where(eq(bookings.userId, userId)),
+            db.select().from(receipts).where(eq(receipts.userId, userId))
+        ])
+
+        const payload = {
+            exportedAt: new Date().toISOString(),
+            profile: userRow[0]
+                ? {
+                      id: userRow[0].id,
+                      identifier: userRow[0].identifier,
+                      fullName: userRow[0].fullName,
+                      countryOfResidence: userRow[0].countryOfResidence,
+                      homeAirport: userRow[0].homeAirport
+                  }
+                : null,
+            passengersCount: passengerRows.length,
+            documentsCount: docRows.length,
+            bookingsCount: bookingRows.length,
+            receiptsCount: receiptRows.length
+        }
+
+        return {
+            exportedAt: payload.exportedAt,
+            summary: JSON.stringify(payload, null, 2)
+        }
     }
 }

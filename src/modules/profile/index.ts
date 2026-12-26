@@ -496,3 +496,58 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Update language, currency, or format preferences' }
     })
+
+    .get('/support', () => {
+        return ProfileService.getSupportInfo()
+    }, {
+        response: {
+            200: 'profile.supportInfoResponse'
+        },
+        detail: { summary: 'Get support contact info and FAQs' }
+    })
+
+    .post('/support/tickets', async ({ user, body }) => {
+        return ProfileService.createSupportTicket(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.createSupportTicketBody',
+        response: {
+            200: 'profile.supportTicketResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Submit a support ticket or trip issue report' }
+    })
+
+    .get('/privacy', async ({ user }) => {
+        return ProfileService.getPrivacySettings(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.privacySettingsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get privacy policy version and consent toggles' }
+    })
+
+    .patch('/privacy', async ({ user, body }) => {
+        return ProfileService.updatePrivacySettings(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.updatePrivacyBody',
+        response: {
+            200: 'profile.privacySettingsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Update analytics and personalised offers consent' }
+    })
+
+    .get('/export', async ({ user }) => {
+        return ProfileService.exportUserData(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.exportDataResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Export user account data summary' }
+    })

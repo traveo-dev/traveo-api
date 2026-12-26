@@ -43,6 +43,18 @@ export const userSettings = pgTable('user_settings', {
     dateFormat: varchar('date_format').default('DD.MM.YYYY').notNull(),
     timeFormat: varchar('time_format').default('24-hour').notNull(),
     units: varchar('units').default('Metric · km').notNull(),
+    analyticsEnabled: boolean('analytics_enabled').default(true).notNull(),
+    personalisedOffersEnabled: boolean('personalised_offers_enabled').default(false).notNull(),
+})
+
+export const supportTickets = pgTable('support_tickets', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    subject: varchar('subject').notNull(),
+    message: varchar('message').notNull(),
+    channel: varchar('channel').default('in_app').notNull(),
+    status: varchar('status').default('open').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
 export const loginActivities = pgTable('login_activities', {
@@ -324,6 +336,7 @@ export const table = {
     userSettings,
     loginActivities,
     otpCodes,
+    supportTickets,
     locations,
     properties,
     amenities,

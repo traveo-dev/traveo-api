@@ -243,6 +243,40 @@ export const profileModels = {
         dateFormat: t.Optional(t.String()),
         timeFormat: t.Optional(t.String()),
         units: t.Optional(t.String())
+    }),
+    supportInfoResponse: t.Object({
+        supportEmail: t.String(),
+        supportPhone: t.String(),
+        faqs: t.Array(
+            t.Object({
+                question: t.String(),
+                answer: t.String()
+            })
+        )
+    }),
+    createSupportTicketBody: t.Object({
+        subject: t.String({ minLength: 1, maxLength: 140 }),
+        message: t.String({ minLength: 1, maxLength: 2000 }),
+        channel: t.Optional(t.String())
+    }),
+    supportTicketResponse: t.Object({
+        id: t.String(),
+        status: t.String(),
+        message: t.String()
+    }),
+    privacySettingsResponse: t.Object({
+        version: t.String(),
+        lastUpdated: t.String(),
+        analyticsEnabled: t.Boolean(),
+        personalisedOffersEnabled: t.Boolean()
+    }),
+    updatePrivacyBody: t.Object({
+        analyticsEnabled: t.Optional(t.Boolean()),
+        personalisedOffersEnabled: t.Optional(t.Boolean())
+    }),
+    exportDataResponse: t.Object({
+        exportedAt: t.String(),
+        summary: t.String()
     })
 }
 
@@ -277,5 +311,11 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.updateBillingBody': profileModels.updateBillingBody,
         'profile.localeResponse': profileModels.localeResponse,
         'profile.updateLocaleBody': profileModels.updateLocaleBody,
+        'profile.supportInfoResponse': profileModels.supportInfoResponse,
+        'profile.createSupportTicketBody': profileModels.createSupportTicketBody,
+        'profile.supportTicketResponse': profileModels.supportTicketResponse,
+        'profile.privacySettingsResponse': profileModels.privacySettingsResponse,
+        'profile.updatePrivacyBody': profileModels.updatePrivacyBody,
+        'profile.exportDataResponse': profileModels.exportDataResponse,
         'profile.errorResponse': profileModels.errorResponse
     })
