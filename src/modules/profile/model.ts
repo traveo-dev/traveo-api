@@ -139,6 +139,66 @@ export const profileModels = {
                 })
             )
         })
+    }),
+    passengersDocsResponse: t.Object({
+        passengers: t.Array(
+            t.Object({
+                id: t.String(),
+                fullName: t.String(),
+                passengerType: t.String(),
+                isSelf: t.Boolean(),
+                passportNumber: t.Nullable(t.String()),
+                passportExpiry: t.Nullable(t.String()),
+                seatPreference: t.Nullable(t.String())
+            })
+        ),
+        documents: t.Array(
+            t.Object({
+                id: t.String(),
+                passengerId: t.Nullable(t.String()),
+                docType: t.String(),
+                holderName: t.String(),
+                documentNumber: t.String(),
+                expiryDate: t.Nullable(t.String())
+            })
+        )
+    }),
+    createPassengerBody: t.Object({
+        fullName: t.String({ minLength: 1, maxLength: 120 }),
+        passengerType: t.Optional(t.String()),
+        isSelf: t.Optional(t.Boolean()),
+        passportNumber: t.Optional(t.Nullable(t.String())),
+        passportExpiry: t.Optional(t.Nullable(t.String())),
+        seatPreference: t.Optional(t.Nullable(t.String()))
+    }),
+    createDocumentBody: t.Object({
+        passengerId: t.Optional(t.Nullable(t.String())),
+        docType: t.String({ minLength: 1 }),
+        holderName: t.String({ minLength: 1, maxLength: 120 }),
+        documentNumber: t.String({ minLength: 1, maxLength: 80 }),
+        expiryDate: t.Optional(t.Nullable(t.String()))
+    }),
+    travelPreferencesResponse: t.Object({
+        cabinClass: t.String(),
+        seatPreference: t.String(),
+        mealPreference: t.String(),
+        directFlightsOnly: t.Boolean(),
+        preferredAirlines: t.String(),
+        roomType: t.String(),
+        minimumRating: t.String(),
+        priceDropAlerts: t.Boolean(),
+        gateUpdates: t.Boolean()
+    }),
+    updateTravelPreferencesBody: t.Object({
+        cabinClass: t.Optional(t.String()),
+        seatPreference: t.Optional(t.String()),
+        mealPreference: t.Optional(t.String()),
+        directFlightsOnly: t.Optional(t.Boolean()),
+        preferredAirlines: t.Optional(t.String()),
+        roomType: t.Optional(t.String()),
+        minimumRating: t.Optional(t.String()),
+        priceDropAlerts: t.Optional(t.Boolean()),
+        gateUpdates: t.Optional(t.Boolean())
     })
 }
 
@@ -163,5 +223,10 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.subscribeBody': profileModels.subscribeBody,
         'profile.promoBody': profileModels.promoBody,
         'profile.promoResponse': profileModels.promoResponse,
+        'profile.passengersDocsResponse': profileModels.passengersDocsResponse,
+        'profile.createPassengerBody': profileModels.createPassengerBody,
+        'profile.createDocumentBody': profileModels.createDocumentBody,
+        'profile.travelPreferencesResponse': profileModels.travelPreferencesResponse,
+        'profile.updateTravelPreferencesBody': profileModels.updateTravelPreferencesBody,
         'profile.errorResponse': profileModels.errorResponse
     })

@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { authProviders, bookings, loginActivities, notifications, paymentMethods, receipts, subscriptions, userSettings, users } from '../../db/schema'
+import { authProviders, bookings, loginActivities, notifications, passengers, paymentMethods, receipts, subscriptions, travelDocuments, travelPreferences, userSettings, users } from '../../db/schema'
 import { firebaseAuth } from '../auth/firebase'
 import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
@@ -620,5 +620,184 @@ export abstract class ProfileService {
         }
 
         throw new Error('Invalid or expired promo code')
+    }
+
+    static async getPassengersAndDocs(userId: string) {
+        const [passengerRows, documentRows] = await Promise.all([
+            db
+                .select()
+                .from(passengers)
+                .where(eq(passengers.userId, userId)),
+            db
+                .select()
+                .from(travelDocuments)
+                .where(eq(travelDocuments.userId, userId))
+                .orderBy(desc(travelDocuments.createdAt))
+        ])
+
+        return {
+            passengers: passengerRows.map((p) => ({
+                id: p.id,
+                fullName: p.fullName,
+                passengerType: p.passengerType,
+                isSelf: p.isSelf,
+                passportNumber: p.passportNumber ?? null,
+                passportExpiry: p.passportExpiry ?? null,
+                seatPreference: p.seatPreference ?? null
+            })),
+            documents: documentRows.map((d) => ({
+                id: d.id,
+                passengerId: d.passengerId ?? null,
+                docType: d.docType,
+                holderName: d.holderName,
+                documentNumber: d.documentNumber,
+                expiryDate: d.expiryDate ?? null
+            }))
+        }
+    }
+
+    static async addPassenger(
+        userId: string,
+        body: {
+            fullName: string
+            passengerType?: string
+            isSelf?: boolean
+            passportNumber?: string | null
+            passportExpiry?: string | null
+            seatPreference?: string | null
+        }
+    ) {
+        await db.insert(passengers).values({
+            userId,
+            fullName: body.fullName.trim(),
+            passengerType: body.passengerType?.trim() || 'Adult',
+            isSelf: body.isSelf ?? false,
+            passportNumber: body.passportNumber?.trim() || null,
+            passportExpiry: body.passportExpiry?.trim() || null,
+            seatPreference: body.seatPreference?.trim() || null
+        })
+        return this.getPassengersAndDocs(userId)
+    }
+
+    static async deletePassenger(userId: string, passengerId: string) {
+        await db
+            .delete(passengers)
+            .where(and(eq(passengers.id, passengerId), eq(passengers.userId, userId)))
+        return this.getPassengersAndDocs(userId)
+    }
+
+    static async addDocument(
+        userId: string,
+        body: {
+            passengerId?: string | null
+            docType: string
+            holderName: string
+            documentNumber: string
+            expiryDate?: string | null
+        }
+    ) {
+        await db.insert(travelDocuments).values({
+            userId,
+            passengerId: body.passengerId || null,
+            docType: body.docType.trim(),
+            holderName: body.holderName.trim(),
+            documentNumber: body.documentNumber.trim(),
+            expiryDate: body.expiryDate?.trim() || null
+        })
+        return this.getPassengersAndDocs(userId)
+    }
+
+    static async deleteDocument(userId: string, docId: string) {
+        await db
+            .delete(travelDocuments)
+            .where(and(eq(travelDocuments.id, docId), eq(travelDocuments.userId, userId)))
+        return this.getPassengersAndDocs(userId)
+    }
+
+    static async getTravelPreferences(userId: string) {
+        const [existing] = await db
+            .select()
+            .from(travelPreferences)
+            .where(eq(travelPreferences.userId, userId))
+            .limit(1)
+
+        if (existing) {
+            return {
+                cabinClass: existing.cabinClass,
+                seatPreference: existing.seatPreference,
+                mealPreference: existing.mealPreference,
+                directFlightsOnly: existing.directFlightsOnly,
+                preferredAirlines: existing.preferredAirlines,
+                roomType: existing.roomType,
+                minimumRating: existing.minimumRating,
+                priceDropAlerts: existing.priceDropAlerts,
+                gateUpdates: existing.gateUpdates
+            }
+        }
+
+        const [created] = await db
+            .insert(travelPreferences)
+            .values({ userId })
+            .returning()
+
+        return {
+            cabinClass: created.cabinClass,
+            seatPreference: created.seatPreference,
+            mealPreference: created.mealPreference,
+            directFlightsOnly: created.directFlightsOnly,
+            preferredAirlines: created.preferredAirlines,
+            roomType: created.roomType,
+            minimumRating: created.minimumRating,
+            priceDropAlerts: created.priceDropAlerts,
+            gateUpdates: created.gateUpdates
+        }
+    }
+
+    static async updateTravelPreferences(
+        userId: string,
+        body: Partial<{
+            cabinClass: string
+            seatPreference: string
+            mealPreference: string
+            directFlightsOnly: boolean
+            preferredAirlines: string
+            roomType: string
+            minimumRating: string
+            priceDropAlerts: boolean
+            gateUpdates: boolean
+        }>
+    ) {
+        await this.getTravelPreferences(userId)
+        const [updated] = await db
+            .update(travelPreferences)
+            .set({ ...body, updatedAt: new Date() })
+            .where(eq(travelPreferences.userId, userId))
+            .returning()
+
+        return {
+            cabinClass: updated.cabinClass,
+            seatPreference: updated.seatPreference,
+            mealPreference: updated.mealPreference,
+            directFlightsOnly: updated.directFlightsOnly,
+            preferredAirlines: updated.preferredAirlines,
+            roomType: updated.roomType,
+            minimumRating: updated.minimumRating,
+            priceDropAlerts: updated.priceDropAlerts,
+            gateUpdates: updated.gateUpdates
+        }
+    }
+
+    static async resetTravelPreferences(userId: string) {
+        return this.updateTravelPreferences(userId, {
+            cabinClass: 'Economy',
+            seatPreference: 'Window',
+            mealPreference: 'Standard',
+            directFlightsOnly: false,
+            preferredAirlines: 'Any',
+            roomType: 'Any',
+            minimumRating: '4.0+',
+            priceDropAlerts: true,
+            gateUpdates: true
+        })
     }
 }

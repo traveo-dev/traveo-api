@@ -195,9 +195,36 @@ export const passengers = pgTable('passengers', {
     id: varchar('id').$defaultFn(() => createId()).primaryKey(),
     userId: varchar('user_id').references(() => users.id).notNull(),
     fullName: varchar('full_name').notNull(),
+    passengerType: varchar('passenger_type').default('Adult').notNull(),
+    isSelf: boolean('is_self').default(false).notNull(),
     passportNumber: varchar('passport_number'),
     passportExpiry: date('passport_expiry'),
     seatPreference: varchar('seat_preference'),
+})
+
+export const travelDocuments = pgTable('travel_documents', {
+    id: varchar('id').$defaultFn(() => createId()).primaryKey(),
+    userId: varchar('user_id').references(() => users.id).notNull(),
+    passengerId: varchar('passenger_id').references(() => passengers.id),
+    docType: varchar('doc_type').notNull(), // 'Passport' | 'Visa' | 'ID Card'
+    holderName: varchar('holder_name').notNull(),
+    documentNumber: varchar('document_number').notNull(),
+    expiryDate: date('expiry_date'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const travelPreferences = pgTable('travel_preferences', {
+    userId: varchar('user_id').references(() => users.id).primaryKey(),
+    cabinClass: varchar('cabin_class').default('Economy').notNull(),
+    seatPreference: varchar('seat_preference').default('Window').notNull(),
+    mealPreference: varchar('meal_preference').default('Standard').notNull(),
+    directFlightsOnly: boolean('direct_flights_only').default(false).notNull(),
+    preferredAirlines: varchar('preferred_airlines').default('Any').notNull(),
+    roomType: varchar('room_type').default('Any').notNull(),
+    minimumRating: varchar('minimum_rating').default('4.0+').notNull(),
+    priceDropAlerts: boolean('price_drop_alerts').default(true).notNull(),
+    gateUpdates: boolean('gate_updates').default(true).notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
 
 // ==========================================
@@ -301,6 +328,8 @@ export const table = {
     receipts,
     bookings,
     passengers,
+    travelDocuments,
+    travelPreferences,
     trips,
     tripDestinations,
     tripMembers,

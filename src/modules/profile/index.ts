@@ -321,3 +321,96 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Redeem a subscription or booking promo code' }
     })
+
+    .get('/passengers-docs', async ({ user }) => {
+        return ProfileService.getPassengersAndDocs(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.passengersDocsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get saved passengers and travel documents' }
+    })
+
+    .post('/passengers', async ({ user, body }) => {
+        return ProfileService.addPassenger(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.createPassengerBody',
+        response: {
+            200: 'profile.passengersDocsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Add a saved passenger' }
+    })
+
+    .delete('/passengers/:id', async ({ user, params }) => {
+        return ProfileService.deletePassenger(user.id, params.id)
+    }, {
+        auth: true,
+        params: 'profile.deviceParam',
+        response: {
+            200: 'profile.passengersDocsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Delete a saved passenger' }
+    })
+
+    .post('/documents', async ({ user, body }) => {
+        return ProfileService.addDocument(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.createDocumentBody',
+        response: {
+            200: 'profile.passengersDocsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Add a travel document' }
+    })
+
+    .delete('/documents/:id', async ({ user, params }) => {
+        return ProfileService.deleteDocument(user.id, params.id)
+    }, {
+        auth: true,
+        params: 'profile.deviceParam',
+        response: {
+            200: 'profile.passengersDocsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Delete a travel document' }
+    })
+
+    .get('/travel-preferences', async ({ user }) => {
+        return ProfileService.getTravelPreferences(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.travelPreferencesResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get user travel preferences' }
+    })
+
+    .patch('/travel-preferences', async ({ user, body }) => {
+        return ProfileService.updateTravelPreferences(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.updateTravelPreferencesBody',
+        response: {
+            200: 'profile.travelPreferencesResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Update user travel preferences' }
+    })
+
+    .post('/travel-preferences/reset', async ({ user }) => {
+        return ProfileService.resetTravelPreferences(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.travelPreferencesResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Reset travel preferences to defaults' }
+    })
