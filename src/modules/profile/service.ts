@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { and, desc, eq } from 'drizzle-orm'
 import { db } from '../../db'
-import { authProviders, loginActivities, userSettings, users } from '../../db/schema'
+import { authProviders, bookings, loginActivities, notifications, paymentMethods, receipts, subscriptions, userSettings, users } from '../../db/schema'
 import { firebaseAuth } from '../auth/firebase'
 import type { UpdateProfileBody, UpdateSettingsBody } from './model'
 
@@ -468,5 +468,157 @@ export abstract class ProfileService {
             .where(eq(users.id, userId))
 
         return true
+    }
+
+    static async getSubscription(userId: string) {
+        const [[sub], bookingRows, [defaultPm], receiptRows] = await Promise.all([
+            db
+                .select()
+                .from(subscriptions)
+                .where(eq(subscriptions.userId, userId))
+                .limit(1),
+            db
+                .select({ totalPrice: bookings.totalPrice })
+                .from(bookings)
+                .where(eq(bookings.userId, userId)),
+            db
+                .select({
+                    id: paymentMethods.id,
+                    provider: paymentMethods.provider,
+                    lastFour: paymentMethods.lastFour
+                })
+                .from(paymentMethods)
+                .where(and(eq(paymentMethods.userId, userId), eq(paymentMethods.isDefault, true)))
+                .limit(1),
+            db
+                .select()
+                .from(receipts)
+                .where(eq(receipts.userId, userId))
+                .orderBy(desc(receipts.createdAt))
+                .limit(25)
+        ])
+
+        const totalBookingSpend = bookingRows.reduce((sum, b) => sum + b.totalPrice, 0)
+
+        return {
+            plan: sub?.plan ?? 'free',
+            status: sub?.status ?? 'active',
+            currentPeriodEnd: sub?.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
+            tripsBooked: bookingRows.length,
+            estimatedSavings: Math.round(totalBookingSpend * 0.2),
+            defaultPaymentMethod: defaultPm ?? null,
+            receipts: receiptRows.map((r) => ({
+                id: r.id,
+                amount: r.amount,
+                currency: r.currency,
+                description: r.description ?? 'Traveo receipt',
+                createdAt: r.createdAt.toISOString()
+            }))
+        }
+    }
+
+    static async subscribe(userId: string, plan: 'pro_monthly' | 'pro_yearly') {
+        const now = new Date()
+        const periodEnd = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000)
+
+        await db
+            .insert(subscriptions)
+            .values({
+                userId,
+                plan,
+                status: 'active',
+                currentPeriodEnd: periodEnd
+            })
+            .onConflictDoUpdate({
+                target: subscriptions.userId,
+                set: {
+                    plan,
+                    status: 'active',
+                    currentPeriodEnd: periodEnd
+                }
+            })
+
+        const planLabel = plan === 'pro_yearly' ? 'Pro Yearly' : 'Pro Monthly'
+        await Promise.all([
+            db.insert(receipts).values({
+                userId,
+                amount: 0,
+                currency: 'USD',
+                description: `Traveo ${planLabel} · 7-day free trial`
+            }),
+            db.insert(notifications).values({
+                userId,
+                title: 'Welcome to Traveo Pro!',
+                body: `Your 7-day free trial for ${planLabel} is now active.`,
+                type: 'subscription'
+            })
+        ])
+
+        return this.getSubscription(userId)
+    }
+
+    static async cancelSubscription(userId: string) {
+        const [existing] = await db
+            .select()
+            .from(subscriptions)
+            .where(eq(subscriptions.userId, userId))
+            .limit(1)
+
+        if (!existing || existing.plan === 'free') {
+            throw new Error('No active Pro subscription to cancel')
+        }
+
+        await db
+            .update(subscriptions)
+            .set({ status: 'canceled' })
+            .where(eq(subscriptions.userId, userId))
+
+        return this.getSubscription(userId)
+    }
+
+    static async redeemPromo(userId: string, code: string) {
+        const normalized = code.trim().toUpperCase()
+        if (normalized === 'TRAVEOPRO') {
+            const now = new Date()
+            const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000)
+            await db
+                .insert(subscriptions)
+                .values({
+                    userId,
+                    plan: 'pro_monthly',
+                    status: 'active',
+                    currentPeriodEnd: periodEnd
+                })
+                .onConflictDoUpdate({
+                    target: subscriptions.userId,
+                    set: {
+                        plan: 'pro_monthly',
+                        status: 'active',
+                        currentPeriodEnd: periodEnd
+                    }
+                })
+
+            await db.insert(receipts).values({
+                userId,
+                amount: 0,
+                currency: 'USD',
+                description: 'Promo code TRAVEOPRO · 30 days Pro'
+            })
+
+            return {
+                message: 'Promo applied! 30 days of Traveo Pro activated.',
+                subscription: await this.getSubscription(userId)
+            }
+        }
+
+        if (normalized === 'BALI20' || normalized === 'WELCOME10') {
+            const discount = normalized === 'BALI20' ? '20%' : '10%'
+            return {
+                message: `Promo ${normalized} applied (${discount} off your next stay booking).`,
+                subscription: await this.getSubscription(userId)
+            }
+        }
+
+        throw new Error('Invalid or expired promo code')
     }
 }

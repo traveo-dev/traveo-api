@@ -84,6 +84,61 @@ export const profileModels = {
     }),
     messageResponse: t.Object({
         message: t.String()
+    }),
+    subscriptionResponse: t.Object({
+        plan: t.String(),
+        status: t.String(),
+        currentPeriodEnd: t.Nullable(t.String()),
+        tripsBooked: t.Number(),
+        estimatedSavings: t.Number(),
+        defaultPaymentMethod: t.Nullable(
+            t.Object({
+                id: t.String(),
+                provider: t.String(),
+                lastFour: t.Nullable(t.String())
+            })
+        ),
+        receipts: t.Array(
+            t.Object({
+                id: t.String(),
+                amount: t.Number(),
+                currency: t.String(),
+                description: t.String(),
+                createdAt: t.String()
+            })
+        )
+    }),
+    subscribeBody: t.Object({
+        plan: t.Union([t.Literal('pro_monthly'), t.Literal('pro_yearly')])
+    }),
+    promoBody: t.Object({
+        code: t.String({ minLength: 1, maxLength: 40 })
+    }),
+    promoResponse: t.Object({
+        message: t.String(),
+        subscription: t.Object({
+            plan: t.String(),
+            status: t.String(),
+            currentPeriodEnd: t.Nullable(t.String()),
+            tripsBooked: t.Number(),
+            estimatedSavings: t.Number(),
+            defaultPaymentMethod: t.Nullable(
+                t.Object({
+                    id: t.String(),
+                    provider: t.String(),
+                    lastFour: t.Nullable(t.String())
+                })
+            ),
+            receipts: t.Array(
+                t.Object({
+                    id: t.String(),
+                    amount: t.Number(),
+                    currency: t.String(),
+                    description: t.String(),
+                    createdAt: t.String()
+                })
+            )
+        })
     })
 }
 
@@ -104,5 +159,9 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.trustedDevicesResponse': profileModels.trustedDevicesResponse,
         'profile.deviceParam': profileModels.deviceParam,
         'profile.messageResponse': profileModels.messageResponse,
+        'profile.subscriptionResponse': profileModels.subscriptionResponse,
+        'profile.subscribeBody': profileModels.subscribeBody,
+        'profile.promoBody': profileModels.promoBody,
+        'profile.promoResponse': profileModels.promoResponse,
         'profile.errorResponse': profileModels.errorResponse
     })

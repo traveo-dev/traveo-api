@@ -260,6 +260,64 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Soft-delete account and anonymize personal data' }
     })
-    .get('/subscription', () => 'Subscription info', {
-        detail: { summary: 'Get current subscription details' }
+    .get('/subscription', async ({ user }) => {
+        return ProfileService.getSubscription(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.subscriptionResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get current subscription, billing stats, and receipts' }
+    })
+
+    .post('/subscription/subscribe', async ({ user, body }) => {
+        return ProfileService.subscribe(user.id, body.plan)
+    }, {
+        auth: true,
+        body: 'profile.subscribeBody',
+        response: {
+            200: 'profile.subscriptionResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Start 7-day free trial or switch Pro plan' }
+    })
+
+    .post('/subscription/cancel', async ({ user, set }) => {
+        try {
+            return await ProfileService.cancelSubscription(user.id)
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Unable to cancel subscription'
+            }
+        }
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.subscriptionResponse',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Cancel active Pro subscription at period end' }
+    })
+
+    .post('/subscription/promo', async ({ user, body, set }) => {
+        try {
+            return await ProfileService.redeemPromo(user.id, body.code)
+        } catch (error) {
+            set.status = 400
+            return {
+                error: error instanceof Error ? error.message : 'Invalid promo code'
+            }
+        }
+    }, {
+        auth: true,
+        body: 'profile.promoBody',
+        response: {
+            200: 'profile.promoResponse',
+            400: 'profile.errorResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Redeem a subscription or booking promo code' }
     })
