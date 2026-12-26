@@ -414,3 +414,62 @@ export const profile = new Elysia({ prefix: '/profile', detail: { tags: ['Profil
         },
         detail: { summary: 'Reset travel preferences to defaults' }
     })
+
+    .get('/payment-methods', async ({ user }) => {
+        return ProfileService.getPaymentMethods(user.id)
+    }, {
+        auth: true,
+        response: {
+            200: 'profile.paymentMethodsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Get saved cards, wallets, and billing settings' }
+    })
+
+    .post('/payment-methods', async ({ user, body }) => {
+        return ProfileService.addPaymentMethod(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.addPaymentMethodBody',
+        response: {
+            200: 'profile.paymentMethodsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Add a card or connect a wallet' }
+    })
+
+    .patch('/payment-methods/:id/default', async ({ user, params }) => {
+        return ProfileService.setDefaultPaymentMethod(user.id, params.id)
+    }, {
+        auth: true,
+        params: 'profile.deviceParam',
+        response: {
+            200: 'profile.paymentMethodsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Set default payment method' }
+    })
+
+    .delete('/payment-methods/:id', async ({ user, params }) => {
+        return ProfileService.deletePaymentMethod(user.id, params.id)
+    }, {
+        auth: true,
+        params: 'profile.deviceParam',
+        response: {
+            200: 'profile.paymentMethodsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Delete a card or disconnect a wallet' }
+    })
+
+    .patch('/payment-methods/billing', async ({ user, body }) => {
+        return ProfileService.updateBillingSettings(user.id, body)
+    }, {
+        auth: true,
+        body: 'profile.updateBillingBody',
+        response: {
+            200: 'profile.paymentMethodsResponse',
+            401: 'profile.errorResponse'
+        },
+        detail: { summary: 'Update billing address and checkout card-save preference' }
+    })

@@ -36,6 +36,8 @@ export const userSettings = pgTable('user_settings', {
     twoFactorEnabled: boolean('two_factor_enabled').default(false).notNull(),
     pushNotifications: boolean('push_notifications').default(true).notNull(),
     emailOffers: boolean('email_offers').default(false).notNull(),
+    billingAddress: varchar('billing_address'),
+    saveCardsForCheckout: boolean('save_cards_for_checkout').default(true).notNull(),
 })
 
 export const loginActivities = pgTable('login_activities', {
@@ -160,8 +162,9 @@ export const subscriptions = pgTable('subscriptions', {
 export const paymentMethods = pgTable('payment_methods', {
     id: varchar('id').$defaultFn(() => createId()).primaryKey(),
     userId: varchar('user_id').references(() => users.id).notNull(),
-    provider: varchar('provider').notNull(), // 'Visa', 'Apple Pay'
+    provider: varchar('provider').notNull(), // 'Visa', 'Mastercard', 'Apple Pay', 'Google Pay'
     lastFour: varchar('last_four'),
+    expiryDate: varchar('expiry_date'),
     isDefault: boolean('is_default').default(false).notNull(),
 })
 

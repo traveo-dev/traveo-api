@@ -199,6 +199,36 @@ export const profileModels = {
         minimumRating: t.Optional(t.String()),
         priceDropAlerts: t.Optional(t.Boolean()),
         gateUpdates: t.Optional(t.Boolean())
+    }),
+    paymentMethodsResponse: t.Object({
+        cards: t.Array(
+            t.Object({
+                id: t.String(),
+                provider: t.String(),
+                lastFour: t.Nullable(t.String()),
+                expiryDate: t.Nullable(t.String()),
+                isDefault: t.Boolean()
+            })
+        ),
+        wallets: t.Array(
+            t.Object({
+                id: t.Nullable(t.String()),
+                provider: t.String(),
+                connected: t.Boolean()
+            })
+        ),
+        billingAddress: t.Nullable(t.String()),
+        saveCardsForCheckout: t.Boolean()
+    }),
+    addPaymentMethodBody: t.Object({
+        provider: t.String({ minLength: 1 }),
+        lastFour: t.Optional(t.Nullable(t.String())),
+        expiryDate: t.Optional(t.Nullable(t.String())),
+        isDefault: t.Optional(t.Boolean())
+    }),
+    updateBillingBody: t.Object({
+        billingAddress: t.Optional(t.Nullable(t.String())),
+        saveCardsForCheckout: t.Optional(t.Boolean())
     })
 }
 
@@ -228,5 +258,8 @@ export const ProfileModel = new Elysia({ name: 'Model.Profile' })
         'profile.createDocumentBody': profileModels.createDocumentBody,
         'profile.travelPreferencesResponse': profileModels.travelPreferencesResponse,
         'profile.updateTravelPreferencesBody': profileModels.updateTravelPreferencesBody,
+        'profile.paymentMethodsResponse': profileModels.paymentMethodsResponse,
+        'profile.addPaymentMethodBody': profileModels.addPaymentMethodBody,
+        'profile.updateBillingBody': profileModels.updateBillingBody,
         'profile.errorResponse': profileModels.errorResponse
     })

@@ -800,4 +800,155 @@ export abstract class ProfileService {
             gateUpdates: true
         })
     }
+
+    static async getPaymentMethods(userId: string) {
+        const [rows, [settings]] = await Promise.all([
+            db
+                .select()
+                .from(paymentMethods)
+                .where(eq(paymentMethods.userId, userId)),
+            db
+                .select({
+                    billingAddress: userSettings.billingAddress,
+                    saveCardsForCheckout: userSettings.saveCardsForCheckout
+                })
+                .from(userSettings)
+                .where(eq(userSettings.userId, userId))
+                .limit(1)
+        ])
+
+        const walletProviders = ['Apple Pay', 'Google Pay']
+        const cards = rows.filter((r) => !walletProviders.includes(r.provider))
+        const wallets = walletProviders.map((wp) => {
+            const found = rows.find((r) => r.provider === wp)
+            return {
+                id: found?.id ?? null,
+                provider: wp,
+                connected: Boolean(found)
+            }
+        })
+
+        return {
+            cards: cards.map((c) => ({
+                id: c.id,
+                provider: c.provider,
+                lastFour: c.lastFour ?? null,
+                expiryDate: c.expiryDate ?? null,
+                isDefault: c.isDefault
+            })),
+            wallets,
+            billingAddress: settings?.billingAddress ?? null,
+            saveCardsForCheckout: settings?.saveCardsForCheckout ?? true
+        }
+    }
+
+    static async addPaymentMethod(
+        userId: string,
+        body: {
+            provider: string
+            lastFour?: string | null
+            expiryDate?: string | null
+            isDefault?: boolean
+        }
+    ) {
+        const provider = body.provider.trim()
+        const isWallet = provider === 'Apple Pay' || provider === 'Google Pay'
+
+        if (isWallet) {
+            const existing = await db
+                .select({ id: paymentMethods.id })
+                .from(paymentMethods)
+                .where(and(eq(paymentMethods.userId, userId), eq(paymentMethods.provider, provider)))
+                .limit(1)
+            if (existing.length === 0) {
+                await db.insert(paymentMethods).values({
+                    userId,
+                    provider,
+                    lastFour: null,
+                    expiryDate: null,
+                    isDefault: false
+                })
+            }
+            return this.getPaymentMethods(userId)
+        }
+
+        const existingCards = await db
+            .select({ id: paymentMethods.id })
+            .from(paymentMethods)
+            .where(eq(paymentMethods.userId, userId))
+
+        const shouldBeDefault = body.isDefault === true || existingCards.length === 0
+        if (shouldBeDefault) {
+            await db
+                .update(paymentMethods)
+                .set({ isDefault: false })
+                .where(eq(paymentMethods.userId, userId))
+        }
+
+        await db.insert(paymentMethods).values({
+            userId,
+            provider,
+            lastFour: body.lastFour?.trim().slice(-4) || null,
+            expiryDate: body.expiryDate?.trim() || null,
+            isDefault: shouldBeDefault
+        })
+
+        return this.getPaymentMethods(userId)
+    }
+
+    static async setDefaultPaymentMethod(userId: string, methodId: string) {
+        await db
+            .update(paymentMethods)
+            .set({ isDefault: false })
+            .where(eq(paymentMethods.userId, userId))
+
+        await db
+            .update(paymentMethods)
+            .set({ isDefault: true })
+            .where(and(eq(paymentMethods.id, methodId), eq(paymentMethods.userId, userId)))
+
+        return this.getPaymentMethods(userId)
+    }
+
+    static async deletePaymentMethod(userId: string, methodId: string) {
+        await db
+            .delete(paymentMethods)
+            .where(and(eq(paymentMethods.id, methodId), eq(paymentMethods.userId, userId)))
+
+        return this.getPaymentMethods(userId)
+    }
+
+    static async updateBillingSettings(
+        userId: string,
+        body: {
+            billingAddress?: string | null
+            saveCardsForCheckout?: boolean
+        }
+    ) {
+        const [existing] = await db
+            .select({ userId: userSettings.userId })
+            .from(userSettings)
+            .where(eq(userSettings.userId, userId))
+            .limit(1)
+
+        if (!existing) {
+            await db.insert(userSettings).values({
+                userId,
+                billingAddress: body.billingAddress ?? null,
+                saveCardsForCheckout: body.saveCardsForCheckout ?? true
+            })
+        } else {
+            await db
+                .update(userSettings)
+                .set({
+                    ...(body.billingAddress !== undefined ? { billingAddress: body.billingAddress } : {}),
+                    ...(body.saveCardsForCheckout !== undefined
+                        ? { saveCardsForCheckout: body.saveCardsForCheckout }
+                        : {})
+                })
+                .where(eq(userSettings.userId, userId))
+        }
+
+        return this.getPaymentMethods(userId)
+    }
 }
